@@ -280,7 +280,7 @@ const S={center:null,gps:null,radius:+store.get("radius",50),district:+store.get
 {const r=REGIONS.find(r=>r[0]===S.region)||REGIONS[0];S.center=[r[1],r[2]]}
 const geoCache=store.get("geo",{});
 
-function setStatus(k,st,label){S.status[k]={st,label,t:Date.now()};
+function setStatus(k,st,label,t){S.status[k]={st,label,t:t||Date.now()};
   $("status").innerHTML=Object.entries(S.status).map(([k,v])=>`<span><i class="dot ${v.st}"></i>${esc(v.label)}${v.st==="ok"?" "+clock(v.t):v.st==="err"?" – feil":" …"}</span>`).join("")}
 
 /* ---------- kart ---------- */
@@ -351,15 +351,30 @@ $("polChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.polCa
   for(const x of $("polChips").children)x.classList.toggle("on",x===b);renderPol()};
 const polText=t=>(t.messages||[]).map(m=>m.text).join(" ");
 const isCtrl=t=>CTRL_RE.test(polText(t));
+/* Politiloggen: prøv direkte først. Blokkerer nettleseren det, brukes en kopi som GitHub henter hvert 5. minutt. */
+const POL_MIRROR="https://raw.githubusercontent.com/ilievskism/veikontroll-live/data/politi.json";
+const normD=s=>String(s||"").toLowerCase().replace(/politidistrikt/g,"").replace(/[\s\-]/g,"");
+function inDistrict(t){if(!S.district)return true;if(t.districtId!=null)return +t.districtId===S.district;
+  const d=DISTRICTS.find(x=>x[0]===S.district);return d?normD(t.district)===normD(d[1]):true}
+let polMode=null; // "direct" eller "mirror"
+async function polDirect(){
+  let u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn"+(S.district?"&DistrictIds="+S.district:"")+"&_t="+Date.now();
+  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
+  try{const r=await fetch(u,{signal:ctl.signal,headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);
+    const j=await r.json();return{list:j.messageThreads||[],when:Date.now()}}finally{clearTimeout(tm)}}
+async function polMirror(){
+  const r=await fetch(POL_MIRROR+"?_t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();return{list:(j.messageThreads||[]).filter(inDistrict),when:new Date(j.updated).getTime()}}
 async function loadPol(){
   setStatus("pol","load","Politi");
-  let u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn";
-  if(S.district)u+="&DistrictIds="+S.district;
-  try{const j=await getJSON(u);S.pol=Array.isArray(j.messageThreads)?j.messageThreads:[];
-    S.pol.sort((a,b)=>new Date(b.lastMessageOn)-new Date(a.lastMessageOn));
-    setStatus("pol","ok","Politi");$("polTime").textContent="Oppdatert "+clock(Date.now());renderPol();geocodePol()}
-  catch(e){setStatus("pol","err","Politi");$("polList").innerHTML=`<div class="card err">Kunne ikke hente Politiloggen (${esc(e.message)}). Prøv Oppdater, eller slå på proxy i innstillinger.</div>`}
-}
+  const order=polMode==="mirror"?[polMirror,polDirect]:[polDirect,polMirror];
+  let res=null,err=null;
+  for(const fn of order){try{res=await fn();polMode=fn===polMirror?"mirror":"direct";break}catch(e){err=e}}
+  if(!res){setStatus("pol","err","Politi");$("polList").innerHTML=`<div class="card err">Kunne ikke hente Politiloggen (${esc(err&&err.message)}). Prøver igjen om ett minutt.</div>`;return}
+  S.pol=res.list.slice().sort((a,b)=>new Date(b.lastMessageOn)-new Date(a.lastMessageOn));
+  setStatus("pol","ok","Politi",res.when);
+  $("polTime").textContent=(polMode==="mirror"?"Hentet ":"Oppdatert ")+clock(res.when)+(polMode==="mirror"?" (oppdateres ca. hvert 5. min)":"");
+  renderPol();geocodePol()}
 function polFiltered(){return S.pol.filter(t=>S.polCat==="Alle"?true:S.polCat==="Kontroller"?isCtrl(t):t.category===S.polCat)}
 function polCard(t){
   const hot=isCtrl(t),ms=(t.messages||[]).slice().sort((a,b)=>new Date(a.createdOn)-new Date(b.createdOn));

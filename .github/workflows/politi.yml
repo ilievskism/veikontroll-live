@@ -1,0 +1,50 @@
+# Henter Politiloggen hvert 5. minutt og legger en kopi i grenen "data".
+# Appen leser kopien hvis nettleseren ikke får hente Politiloggen direkte.
+name: Politiloggen-kopi
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/politi.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: politi
+  cancel-in-progress: true
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Hent og lagre
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir out && cd out
+          curl -fsS --retry 3 --retry-delay 5 -m 60 -H "Accept: application/json" \
+            "https://api.politiloggen.politiet.no/messagethreads?Take=1000&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn" \
+            -o raw.json
+          python3 - <<'PY'
+          import json, datetime
+          data = json.load(open("raw.json", encoding="utf-8"))
+          threads = data.get("messageThreads") or []
+          out = {"updated": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                 "count": len(threads), "messageThreads": threads}
+          json.dump(out, open("politi.json", "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+          print("Lagret", len(threads), "saker")
+          PY
+          rm raw.json
+          git init -q
+          git checkout -q -b data
+          git add politi.json
+          git -c user.name="veikontroll-bot" -c user.email="veikontroll-bot@users.noreply.github.com" \
+            commit -q -m "Politiloggen $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" data
