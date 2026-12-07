@@ -105,6 +105,43 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
 .note{font-size:13px;color:var(--mut)}
 .set label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .set input[type=checkbox]{width:22px;height:22px}
+.drivebtn{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.drive{position:fixed;inset:0;z-index:3000;background:#08090b;color:#fff;display:flex;flex-direction:column;
+  padding:calc(var(--top) + 8px) 10px calc(var(--bot) + 10px);gap:10px}
+.drive[hidden]{display:none}
+.dtop{display:flex;align-items:center;gap:8px}
+.dstat{flex:1;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}
+.dclock{font:700 18px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.dbtn{height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#16191c;font-weight:600;font-size:15px}
+.dbtn[aria-pressed=true]{color:var(--vei);border-color:var(--vei)}
+.dexit{color:#fff;background:#2a2f35}
+.dmain{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+.dleft{display:flex;flex-direction:column;gap:10px}
+.dspeed{display:flex;align-items:center;justify-content:center;gap:18px}
+.dnum{display:flex;align-items:baseline;gap:8px}
+.dnum b{font:700 clamp(64px,20vw,120px)/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.dnum small{font-size:18px;color:var(--mut)}
+.dnum.over b{color:var(--red)}
+.dlimit{width:72px;height:72px;border-radius:50%;background:#fff;border:8px solid var(--red);color:#111;display:flex;align-items:center;justify-content:center;font:800 28px "Inter Tight",sans-serif;flex:none}
+.dnext{border-radius:16px;padding:14px 16px;background:#16191c;border:2px solid var(--line);min-height:92px;display:flex;align-items:center;gap:14px}
+.dnext.warn{border-color:var(--c,var(--red));background:color-mix(in srgb,var(--c,var(--red)) 18%,#16191c)}
+.dnext .ddist{font:800 clamp(34px,10vw,52px)/1 "Inter Tight",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dnext .dwhat{font-size:20px;font-weight:700;line-height:1.2}
+.dnext .dsub{font-size:14px;color:#c9d1d8;margin-top:2px}
+.dclear{color:var(--mut);font-size:17px;width:100%;text-align:center}
+.dlist{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.dlist::-webkit-scrollbar{display:none}
+.dchip{flex:none;border-radius:12px;background:#16191c;border:1px solid var(--line);padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.dchip b{font-variant-numeric:tabular-nums}
+.dmapwrap{flex:1;min-height:140px;border-radius:16px;overflow:hidden;position:relative;background:#0c0f12}
+#dMap{position:absolute;inset:0}
+.dbtm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dbig{height:64px;border-radius:16px;border:0;background:var(--tip);color:#111;font-weight:800;font-size:17px}
+.dbig.alt{background:#2a2f35;color:#fff}
+.dflash{animation:flash .6s 3}
+@keyframes flash{50%{background:var(--red)}}
+@media(prefers-reduced-motion:reduce){.dflash{animation:none}}
+@media(orientation:landscape) and (min-width:600px){.dmain{flex-direction:row}.dleft{width:46%;justify-content:center}.dmapwrap{flex:1}}
 .darkmap{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
 .leaflet-popup-content{margin:10px 12px;font:13px/1.45 Inter,sans-serif}
@@ -120,6 +157,8 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
 <header>
   <div class="hrow">
     <h1><span class="live" aria-hidden="true"></span>Veikontroll Live</h1>
+    <button class="ibtn drivebtn" id="driveBtn" aria-label="Start kjøremodus">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 17h14M6 17l1.5-6h9L18 17"/><circle cx="8" cy="18.5" r="1.5"/><circle cx="16" cy="18.5" r="1.5"/></svg>Kjør</button>
     <button class="ibtn" id="refresh" aria-label="Oppdater alt">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
     <button class="ibtn" id="openSet" aria-label="Innstillinger">
@@ -176,6 +215,27 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
     <div id="ktrlList"></div>
   </section>
 </main>
+
+<div class="drive" id="drive" hidden>
+  <div class="dtop">
+    <span class="dstat" id="dGps"><i class="dot load"></i>Venter på GPS</span>
+    <span class="dclock" id="dClock"></span>
+    <button class="dbtn" id="dMute" aria-pressed="false">Lyd på</button>
+    <button class="dbtn dexit" id="dExit">Avslutt</button>
+  </div>
+  <div class="dmain">
+    <div class="dleft">
+      <div class="dspeed"><div class="dlimit" id="dLimit" hidden></div><div class="dnum"><b id="dSpeed">–</b><small>km/t</small></div></div>
+      <div class="dnext" id="dNext"><div class="dclear">Ingen kjente kontroller eller farer foran deg</div></div>
+      <div class="dlist" id="dList"></div>
+    </div>
+    <div class="dmapwrap"><div id="dMap"></div></div>
+  </div>
+  <div class="dbtm">
+    <button class="dbig" id="dTipSpeed">Meld fartskontroll her</button>
+    <button class="dbig alt" id="dTipOther">Meld annen kontroll</button>
+  </div>
+</div>
 
 <nav id="tabs">
   <button class="on" data-p="kart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Kart</button>
@@ -326,12 +386,15 @@ function startGps(jump){
   if(!navigator.geolocation){alertBox("Nettleseren gir ikke tilgang til posisjon.");return}
   $("gps").classList.add("on");
   const ok=p=>{const first=!S.gps;S.gps=[p.coords.latitude,p.coords.longitude];S.center=S.gps.slice();
+    if(typeof driveGps==="function")driveGps(p);
     const near=REGIONS.slice().sort((a,b)=>dC(a[1],a[2])-dC(b[1],b[2]))[0];
     if(first){S.district=near[3];$("district").value=String(near[3]);$("region").value="__gps";loadPol()}
-    if(first||jump)map.setView(S.center,13);jump=false;drawCenter();renderAll()};
+    if(first||jump)map.setView(S.center,13);jump=false;drawCenter();
+    /* tegn listene på nytt bare når du har flyttet deg litt, så mobilen ikke blir treg */
+    const lr=startGps.last;if(!lr||first||dist(lr[0],lr[1],S.gps[0],S.gps[1])>0.4||Date.now()-lr[2]>30000){startGps.last=[S.gps[0],S.gps[1],Date.now()];renderAll()}};
   const bad=e=>{$("gps").classList.remove("on");alertBox("Fikk ikke posisjon: "+e.message+". Velg område i lista i stedet.")};
   if(watchId!=null)navigator.geolocation.clearWatch(watchId);
-  watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,maximumAge:15000,timeout:20000});
+  watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
 }
 $("gps").onclick=()=>startGps(true);
 $("recenter").onclick=()=>map.setView(S.gps||S.center,Math.max(map.getZoom(),12));
@@ -564,6 +627,100 @@ setInterval(()=>{if(document.hidden)return;tick++;
   if(tab==="kamera")for(const img of document.querySelectorAll("#camList img")){const id=img.closest(".cam").dataset.i;const c=S.cam.find(x=>x.id===id);if(c)img.src=camSrc(c)}
   drawTips()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPol();loadSit()}});
+
+/* ================= KJØREMODUS ================= */
+const D={on:false,muted:store.get("dmute",false),heading:null,prev:null,speed:null,alerted:{},wake:null,ac:null,map:null,me:null,layer:null,
+  limit:null,limitAt:null,limitT:0,lastDraw:0,lastFix:0};
+const bearing=(a,b,c,d)=>{const y=Math.sin(toRad(d-b))*Math.cos(toRad(c)),x=Math.cos(toRad(a))*Math.sin(toRad(c))-Math.sin(toRad(a))*Math.cos(toRad(c))*Math.cos(toRad(d-b));return(Math.atan2(y,x)*180/Math.PI+360)%360};
+const angDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
+function sayDist(km){const m=km*1000;if(m<1000)return Math.max(100,Math.round(m/100)*100)+" meter";return(Math.round(km*2)/2).toString().replace(".",",")+" kilometer"}
+function beep(n){try{if(!D.ac)return;const t=D.ac.currentTime;for(let i=0;i<(n==null?2:n);i++){const o=D.ac.createOscillator(),g=D.ac.createGain();o.frequency.value=880;o.connect(g);g.connect(D.ac.destination);
+  g.gain.setValueAtTime(0,t+i*.22);g.gain.linearRampToValueAtTime(.35,t+i*.22+.02);g.gain.linearRampToValueAtTime(0,t+i*.22+.16);o.start(t+i*.22);o.stop(t+i*.22+.18)}}catch(e){}}
+function speak(txt,n){if(D.muted)return;beep(n);try{const u=new SpeechSynthesisUtterance(txt);u.lang="nb-NO";
+  const v=speechSynthesis.getVoices().find(v=>/^(nb|no|nn)/i.test(v.lang));if(v)u.voice=v;u.rate=1.05;setTimeout(()=>speechSynthesis.speak(u),n===0?0:450)}catch(e){}}
+function hazards(){
+  const H=[],P=S.gps;if(!P)return H;
+  const add=(o)=>{o.d=dist(P[0],P[1],o.lat,o.lon);if(o.d<=25)H.push(o)};
+  for(const a of S.atk)add({id:"atk"+a.lat.toFixed(5)+a.lon.toFixed(5),label:"Fotoboks",sub:a.name,lat:a.lat,lon:a.lon,alert:.8,c:"#ff4d5e",say:"Fotoboks"});
+  for(const s of S.satk){let best=null,bd=1e9;for(const p of s.pts){const d=dist(P[0],P[1],p[0],p[1]);if(d<bd){bd=d;best=p}}
+    if(best)add({id:"satk"+s.name,label:"Streknings-ATK",sub:s.name,lat:best[0],lon:best[1],alert:1.2,c:"#ff4d5e",say:"Streknings A T K, hold fartsgrensen"})}
+  for(const k of S.kp)add({id:"kp"+k.lat.toFixed(5)+k.lon.toFixed(5),label:k.typ||"Kontrollplass",sub:k.name,lat:k.lat,lon:k.lon,alert:1,c:"#b26bff",say:"Kontrollplass"});
+  for(const t of S.tips)add({id:"tip"+t.t,label:t.type,sub:"Meldt av deg "+ago(t.t),lat:t.lat,lon:t.lon,alert:2,c:"#ffe14d",say:"Meldt kontroll"});
+  for(const t of S.pol){if(!t.isActive||!isCtrl(t))continue;const g=geoCache[geoKey(t)];if(!g||!g.ok)continue;
+    add({id:"pol"+t.id,label:"Politiet nevner kontroll",sub:(t.municipality||"")+(t.area?", "+t.area:"")+" · omtrentlig sted",lat:g.lat,lon:g.lon,alert:4,c:"#3d8bff",say:"Politiet melder kontroll",any:true})}
+  for(const p of S.sit){if(!isNow(p))continue;const t=sitTxt(p),sev=(SEV[p.SEVERITY]||SEV.unknown)[0];let o=null;
+    if(/accident|ulykke|kollisjon/.test(t))o={label:"Ulykke",alert:3,c:"#e8251a",say:"Ulykke"};
+    else if(/stengt|roadclosed|closed/.test(t))o={label:"Stengt veg",alert:3,c:"#e8251a",say:"Stengt veg"};
+    else if(/abnormaltraffic|queue|stationary/.test(t))o={label:"Kø",alert:2,c:"#ffb020",say:"Kø"};
+    else if(sev>=4)o={label:SIT_LABEL[p.SITUATION_TYPE]||"Trafikkmelding",alert:2,c:"#ff6a3d",say:SIT_LABEL[p.SITUATION_TYPE]||"Trafikkmelding"};
+    else if(/maintenance|construction|roadworks|vegarbeid/.test(t))o={label:"Vegarbeid",alert:.7,c:"#ffb020",say:"Vegarbeid"};
+    if(o)add(Object.assign(o,{id:"sit"+p.RECORD_ID,sub:(p.ROAD_NUMBER?p.ROAD_NUMBER.replace(/^R/,"Rv ").replace(/^F/,"Fv ")+" · ":"")+(p.LOCATION_DESCRIPTION||""),lat:p.COORDINATES_FOR_DISPLAY_LATITUDE,lon:p.COORDINATES_FOR_DISPLAY_LONGITUDE}))}
+  for(const h of H){h.b=bearing(P[0],P[1],h.lat,h.lon);h.ahead=h.any||D.heading==null||h.d<.25||angDiff(h.b,D.heading)<=55}
+  return H.sort((a,b)=>a.d-b.d)}
+function driveGps(p){
+  if(!D.on)return;
+  const c=p.coords,now=Date.now(),pos=[c.latitude,c.longitude];D.lastFix=now;
+  let v=c.speed!=null&&c.speed>=0?c.speed*3.6:null;
+  if(D.prev){const dk=dist(D.prev[0],D.prev[1],pos[0],pos[1]),dt=(now-D.prev[2])/3600e3;
+    if(v==null&&dt>0)v=dk/dt;
+    if(dk>0.015)D.heading=bearing(D.prev[0],D.prev[1],pos[0],pos[1])}
+  if(c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>2)D.heading=c.heading;
+  if(!D.prev||dist(D.prev[0],D.prev[1],pos[0],pos[1])>0.015)D.prev=[pos[0],pos[1],now];
+  D.speed=v;
+  const acc=Math.round(c.accuracy||0);$("dGps").innerHTML=`<i class="dot ${acc&&acc<=25?"ok":"load"}"></i>GPS ${acc?"±"+acc+" m":""}`;
+  $("dSpeed").textContent=v==null?"–":Math.round(v);
+  const over=D.limit&&v!=null&&v>D.limit+3;$("dSpeed").parentElement.classList.toggle("over",!!over);
+  if(over&&!D.overWarned){D.overWarned=now;speak("Du kjører for fort. Fartsgrensen er "+D.limit,1)}
+  if(!over&&D.overWarned&&now-D.overWarned>20000)D.overWarned=0;
+  fetchLimit(pos);driveRender()}
+async function fetchLimit(pos){
+  const now=Date.now();if(now-D.limitT<12000)return;if(D.limitAt&&dist(D.limitAt[0],D.limitAt[1],pos[0],pos[1])<0.12)return;
+  D.limitT=now;
+  const q=`[out:json][timeout:8];way(around:25,${pos[0]},${pos[1]})[highway][maxspeed];out tags;`;
+  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
+    const r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{signal:ctl.signal});const j=await r.json();
+    const w=(j.elements||[]).map(e=>parseInt(e.tags&&e.tags.maxspeed,10)).filter(n=>n>0);
+    D.limitAt=pos;D.limit=w.length?w[0]:null;const el=$("dLimit");el.hidden=!D.limit;el.textContent=D.limit||""}catch(e){}}
+function driveRender(){
+  const H=hazards(),ahead=H.filter(h=>h.ahead&&h.d<=10);
+  /* varsler */
+  for(const h of ahead){if(h.d<=h.alert&&!D.alerted[h.id]){D.alerted[h.id]=Date.now();
+    speak(h.any?h.say+", cirka "+sayDist(h.d)+" unna":h.say+" om "+sayDist(h.d),h.c==="#e8251a"||h.label==="Fotoboks"?3:2);const n=$("dNext");n.classList.remove("dflash");void n.offsetWidth;n.classList.add("dflash");}}
+  for(const k in D.alerted)if(Date.now()-D.alerted[k]>30*60000)delete D.alerted[k];
+  const n=ahead[0];const el=$("dNext");
+  if(n){el.className="dnext"+(n.d<=n.alert?" warn":"");el.style.setProperty("--c",n.c);
+    el.innerHTML=`<div class="ddist">${esc(km(n.d))}</div><div><div class="dwhat" style="color:${n.c}">${esc(n.label)}</div><div class="dsub">${esc(n.sub||"")}</div></div>`}
+  else{el.className="dnext";el.innerHTML=`<div class="dclear">Ingen kjente kontroller eller farer foran deg innen 10 km</div>`}
+  $("dList").innerHTML=ahead.slice(1,6).map(h=>`<span class="dchip"><i class="dot" style="background:${h.c}"></i>${esc(h.label)} <b>${esc(km(h.d))}</b></span>`).join("");
+  /* kart */
+  if(D.map&&S.gps){if(!D.me)D.me=L.circleMarker(S.gps,{radius:9,color:"#fff",weight:3,fillColor:"#3d8bff",fillOpacity:1}).addTo(D.map);else D.me.setLatLng(S.gps);
+    D.map.setView(S.gps,D.map.getZoom()<12?15:D.map.getZoom(),{animate:true});
+    if(Date.now()-D.lastDraw>8000){D.lastDraw=Date.now();D.layer.clearLayers();
+      for(const h of H.filter(h=>h.d<=15))L.circleMarker([h.lat,h.lon],{radius:h.ahead?9:6,color:"#000",weight:1.5,fillColor:h.c,fillOpacity:h.ahead?1:.45}).addTo(D.layer)}}}
+async function wakeOn(){try{if("wakeLock"in navigator){D.wake=await navigator.wakeLock.request("screen")}}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(D.on&&!document.hidden)wakeOn()});
+function driveStart(){
+  D.on=true;$("drive").hidden=false;
+  try{D.ac=D.ac||new(window.AudioContext||window.webkitAudioContext)();D.ac.resume()}catch(e){}
+  wakeOn();try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  if(!D.map){D.map=L.map("dMap",{zoomControl:false,attributionControl:true,preferCanvas:true}).setView(S.gps||S.center,15);
+    L.tileLayer(KV("topograatone"),{maxZoom:18,attribution:KVA,className:"darkmap"}).addTo(D.map);D.layer=L.layerGroup().addTo(D.map)}
+  setTimeout(()=>D.map.invalidateSize(),80);
+  $("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";
+  if(watchId==null)startGps(false);
+  speak(D.muted?"":"Kjøremodus på. Jeg sier fra om kontroller og farer foran deg.",0);
+  driveRender();D.clock=setInterval(()=>{$("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"});
+    if(D.lastFix&&Date.now()-D.lastFix>15000)$("dGps").innerHTML='<i class="dot err"></i>Mistet GPS';if(D.on)driveRender()},5000);
+  $("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"})}
+function driveStop(){D.on=false;$("drive").hidden=true;clearInterval(D.clock);try{D.wake&&D.wake.release()}catch(e){}D.wake=null;
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
+  setTimeout(()=>map.invalidateSize(),80);renderAll()}
+$("driveBtn").onclick=driveStart;$("dExit").onclick=driveStop;
+$("dMute").onclick=()=>{D.muted=!D.muted;store.set("dmute",D.muted);$("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";if(!D.muted)speak("Lyd på",1)};
+function quickTip(type){const P=S.gps;if(!P){speak("Venter på GPS",1);return}
+  S.tips.push({lat:P[0],lon:P[1],type,t:Date.now()});store.set("tips",S.tips);drawTips();renderKtrl();D.alerted["tip"+S.tips[S.tips.length-1].t]=Date.now();
+  beep(1);speak("Lagret",0)}
+$("dTipSpeed").onclick=()=>quickTip(TIP_TYPES[0]);$("dTipOther").onclick=()=>quickTip(TIP_TYPES[4]);
 
 try{if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{})}catch(e){}
 drawCenter();drawTips();renderSummary();
