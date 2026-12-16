@@ -89,7 +89,14 @@ nav .cnt{position:absolute;top:4px;right:calc(50% - 22px);background:var(--red);
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
 .cam{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;text-align:left;width:100%}
 .cam .img{aspect-ratio:16/10;background:#0c0f12 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;position:relative}
-.cam img{width:100%;height:100%;object-fit:cover;display:block}
+.cam img,.cam video{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+.livebadge{position:absolute;left:8px;top:8px;z-index:2;background:var(--red);color:#fff;font:700 11px Inter,sans-serif;letter-spacing:.05em;border-radius:5px;padding:2px 7px;display:inline-flex;align-items:center;gap:5px}
+.livebadge::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){.livebadge::before{animation:none}}
+.modal video{max-width:100%;max-height:75vh;border-radius:8px;background:#000}
+.camwrap{position:relative;width:min(100%,900px);display:flex;justify-content:center}
+.camwrap .livebadge{left:10px;top:10px}
 .cam .cap{padding:8px 10px;font-size:13px}
 .cam .cap b{display:block;font-size:14px}
 input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 12px;font-size:16px;margin-bottom:10px}
@@ -222,6 +229,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
   <section class="panel" id="p-kamera">
     <div class="sec"><h2>Webkamera</h2><span class="t" id="camTime"></span></div>
     <input type="search" id="camSearch" placeholder="Søk: E6, Ring 3, Lysaker …" aria-label="Søk i kamera">
+    <div class="chips" id="camChips"><button class="chip on" data-c="alle">Alle kamera</button><button class="chip" data-c="live">Bare live video</button></div>
     <div class="grid" id="camList"></div>
     <div style="height:10px"></div>
     <button class="more" id="camMore">Vis flere kamera</button>
@@ -264,7 +272,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
 </nav>
 
 <div class="modal" id="camModal" role="dialog" aria-label="Kamera">
-  <img id="camBig" alt="">
+  <div class="camwrap"><span class="livebadge" id="camLive" hidden>LIVE</span><img id="camBig" alt=""><video id="camVid" playsinline muted autoplay controls hidden></video></div>
   <p id="camBigCap" style="text-align:center;max-width:600px"></p>
   <button class="ghost" id="camClose">Lukk</button>
 </div>
@@ -297,7 +305,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
     <label>Vis alle kamera på kartet <input type="checkbox" id="sCamMap" checked></label>
     <label>Bruk proxy hvis en kilde blokkeres <input type="checkbox" id="sProxy" checked></label>
     <p class="note">Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera, fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar (RainViewer), fly (<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0), terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre GL.</p>
-    <p class="note">Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder hvert minutt.</p>
+    <p class="note">Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder hvert 30. sekund. Kamera merket LIVE viser direkte video fra Statens vegvesen.</p>
     <div class="row2"><button class="primary" id="setClose">Ferdig</button></div>
   </div>
 </div>
@@ -326,7 +334,7 @@ const VEI_CATS=["Alle","Ulykke","Stengt","Vegarbeid","Kø","Føre/vær","Høy al
 const TIP_TYPES=["Fartskontroll (laser/radar)","Promille-/ruskontroll","Kjøretøykontroll (Vegvesenet)","Tungbilkontroll","Annet / ukjent kontroll"];
 const WFS="https://ogckart-sn1.atlas.vegvesen.no/wfs?service=wfs&version=2.0.0&request=GetFeature&outputFormat=application/json&srsName=EPSG:4326";
 const URL_SIT=WFS+"&typeNames=datex_3_1:SituationSimple_v2&propertyName=SITUATION_ID,RECORD_ID,SITUATION_TYPE,SECONDARY_TYPES,DESCRIPTION,LOCATION_DESCRIPTION,ROAD_NUMBER,SEVERITY,START_TIME,END_TIME,COORDINATES_FOR_DISPLAY_LATITUDE,COORDINATES_FOR_DISPLAY_LONGITUDE,LAST_UPDATE_TIME,IMPACT_NUMBER_OF_LANES";
-const URL_CAM=WFS+"&typeNames=datex_3_1:CctvSimple_v2&propertyName=CAMERA_ID,DESCRIPTION,ORIENTATION_DESCRIPTION,STILL_IMAGE_URL,ROAD_NUMBER,STATUS_STILL_IMAGE_AVAILABILITY,LAST_UPDATE_TIME,GEOM";
+const URL_CAM=WFS+"&typeNames=datex_3_1:CctvSimple_v2&propertyName=CAMERA_ID,DESCRIPTION,ORIENTATION_DESCRIPTION,STILL_IMAGE_URL,ROAD_NUMBER,STATUS_STILL_IMAGE_AVAILABILITY,VIDEO_SERVICE_LEVEL,VIDEO_ENCODING_STANDARD,LAST_UPDATE_TIME,GEOM";
 const POL_API="https://api.politiloggen.politiet.no";
 const NVDB="https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/";
 const PROXIES=[u=>u,u=>"https://corsproxy.io/?url="+encodeURIComponent(u),u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)];
@@ -482,7 +490,7 @@ $("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;tab=b.data
   for(const x of $("tabs").children)x.classList.toggle("on",x===b);
   for(const p of document.querySelectorAll(".panel"))p.classList.toggle("show",p.id==="p-"+tab);
   if(tab==="kart")setTimeout(()=>map.resize(),50);
-  if(tab==="kamera")renderCams()};
+  if(tab==="kamera")renderCams();else stopGridVideos()};
 
 /* ---------- POLITI ---------- */
 $("polChips").innerHTML=POL_CATS.map(c=>`<button class="chip${c===S.polCat?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
@@ -586,37 +594,76 @@ function renderVei(){
   G.vei.flush();if(typeof drawPasses==="function")drawPasses();renderSummary()}
 
 /* ---------- KAMERA ---------- */
-const bucket=()=>Math.floor(Date.now()/60000);
+const bucket=()=>Math.floor(Date.now()/30000);
 const camSrc=c=>c.url+(c.url.includes("?")?"&":"?")+"t="+bucket();
 async function loadCam(){
   setStatus("cam","load","Kamera");
   try{const j=await getJSON(URL_CAM,40000);
     S.cam=(j.features||[]).filter(f=>f.geometry&&f.properties&&f.properties.STILL_IMAGE_URL).map(f=>({id:f.properties.CAMERA_ID,name:f.properties.DESCRIPTION||"Kamera",
       dir:f.properties.ORIENTATION_DESCRIPTION||"",url:f.properties.STILL_IMAGE_URL,road:f.properties.ROAD_NUMBER||"",
-      ok:f.properties.STATUS_STILL_IMAGE_AVAILABILITY!=="noVideoOrImagesAvailable",lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0]}));
-    setStatus("cam","ok","Kamera");$("camTime").textContent=S.cam.length+" kamera";drawCamMap();if(tab==="kamera")renderCams()}
+      ok:f.properties.STATUS_STILL_IMAGE_AVAILABILITY!=="noVideoOrImagesAvailable",lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],
+      live:+f.properties.VIDEO_SERVICE_LEVEL===1&&/hls/i.test(f.properties.VIDEO_ENCODING_STANDARD||"")}));
+    for(const c of S.cam)if(c.live)c.video="https://kamera.vegvesen.no/public/"+encodeURIComponent(c.id)+"/manifest.m3u8";
+    $("camChips").children[1].textContent="Bare live video ("+S.cam.filter(c=>c.live).length+")";
+    setStatus("cam","ok","Kamera");$("camTime").textContent=S.cam.length+" kamera · "+S.cam.filter(c=>c.live).length+" med live video";drawCamMap();if(tab==="kamera")renderCams()}
   catch(e){setStatus("cam","err","Kamera");$("camList").innerHTML=`<div class="card err">Kunne ikke hente kameraliste (${esc(e.message)}).</div>`}
 }
 function camsSorted(){const q=$("camSearch").value.trim().toLowerCase();
-  return S.cam.filter(c=>!q||(c.name+" "+c.dir+" "+c.road+" "+c.road.replace(/^R/,"rv ").replace(/^F/,"fv ")).toLowerCase().includes(q))
+  return S.cam.filter(c=>!S.camLive||c.live).filter(c=>!q||(c.name+" "+c.dir+" "+c.road+" "+c.road.replace(/^R/,"rv ").replace(/^F/,"fv ")).toLowerCase().includes(q))
    .map(c=>({c,d:dC(c.lat,c.lon)})).sort((a,b)=>a.d-b.d)}
 function renderCams(){
   const list=camsSorted();
-  $("camList").innerHTML=list.length?list.slice(0,S.camShow).map(({c,d},i)=>`<button class="cam" data-i="${esc(c.id)}">
-    <div class="img">${c.ok?`<img loading="lazy" alt="${esc(c.name)}" src="${esc(camSrc(c))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'Bilde utilgjengelig'}))">`:"Kamera ute av drift"}</div>
+  stopGridVideos();
+  $("camList").innerHTML=list.length?list.slice(0,S.camShow).map(({c,d},i)=>`<button class="cam" data-i="${esc(c.id)}"${c.live?' data-live="1"':""}>
+    <div class="img">${c.live?'<span class="livebadge">LIVE</span>':""}${c.ok?`<img loading="lazy" alt="${esc(c.name)}" src="${esc(camSrc(c))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'Bilde utilgjengelig'}))">`:"Kamera ute av drift"}</div>
     <div class="cap"><b>${esc(c.name)}</b>${road(c.road)} ${esc(c.dir?"mot "+c.dir:"")} · ${km(d)}</div></button>`).join("")
     :`<div class="empty">Ingen kamera funnet.</div>`;
-  $("camMore").hidden=list.length<=S.camShow}
+  $("camMore").hidden=list.length<=S.camShow;
+  for(const el of document.querySelectorAll("#camList .cam[data-live]"))camIO.observe(el)}
 $("camSearch").oninput=()=>{S.camShow=24;renderCams()};
 $("camMore").onclick=()=>{S.camShow+=24;renderCams()};
 let openCam=null;
-function showCam(id){const c=S.cam.find(x=>x.id===id);if(!c)return;openCam=c;$("camBig").src=camSrc(c);$("camBig").alt=c.name;
-  $("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+" · oppdateres automatisk";$("camModal").classList.add("show")}
+/* ---- live video (HLS): Safari/iPhone spiller det selv, andre nettlesere bruker hls.js ---- */
+let hlsLoad=null;
+function needHlsJs(){const v=document.createElement("video");return !v.canPlayType("application/vnd.apple.mpegurl")}
+function loadHlsJs(){if(window.Hls)return Promise.resolve();if(hlsLoad)return hlsLoad;
+  hlsLoad=new Promise((ok,bad)=>{const sc=document.createElement("script");sc.src="lib/hls.min.js";sc.onload=ok;sc.onerror=bad;document.head.appendChild(sc)});return hlsLoad}
+async function playStream(v,url,onFail){
+  stopStream(v);v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("muted","");
+  let failed=false;const fail=()=>{if(failed)return;failed=true;stopStream(v);onFail&&onFail()};
+  const tm=setTimeout(()=>{if(v.readyState<2)fail()},15000);v._tm=tm;
+  v.onerror=fail;v.onplaying=()=>clearTimeout(tm);
+  try{if(!needHlsJs()){v.src=url;await v.play().catch(()=>{})}
+    else{await loadHlsJs();if(!window.Hls||!Hls.isSupported())return fail();
+      const h=new Hls({lowLatencyMode:true,liveSyncDurationCount:2,maxBufferLength:8});v._hls=h;h.loadSource(url);h.attachMedia(v);
+      h.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{}));
+      h.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fail()})}}
+  catch(e){fail()}}
+function stopStream(v){if(!v)return;clearTimeout(v._tm);if(v._hls){try{v._hls.destroy()}catch(e){}v._hls=null}v.onerror=null;v.removeAttribute("src");try{v.load()}catch(e){}}
+/* i lista spilles maks 4 videoer samtidig, bare de du ser på skjermen */
+const gridPlaying=new Set();
+function stopGridVideos(){for(const el of gridPlaying){const v=el.querySelector("video");if(v){stopStream(v);v.remove()}}gridPlaying.clear()}
+const camIO=new IntersectionObserver(es=>{for(const e of es){const el=e.target,c=S.cam.find(x=>x.id===el.dataset.i);if(!c)continue;
+  if(e.isIntersecting&&e.intersectionRatio>=.5&&!gridPlaying.has(el)&&gridPlaying.size<4&&tab==="kamera"&&!openCam&&!el._dead){
+    const v=document.createElement("video");v.setAttribute("aria-hidden","true");el.querySelector(".img").appendChild(v);gridPlaying.add(el);
+    playStream(v,c.video,()=>{v.remove();gridPlaying.delete(el);el._dead=1})}
+  else if(!e.isIntersecting&&gridPlaying.has(el)){const v=el.querySelector("video");if(v){stopStream(v);v.remove()}gridPlaying.delete(el)}}},{threshold:[0,.5]});
+$("camChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.camLive=b.dataset.c==="live";
+  for(const x of $("camChips").children)x.classList.toggle("on",x===b);S.camShow=24;renderCams()};
+function showCam(id){const c=S.cam.find(x=>x.id===id);if(!c)return;openCam=c;stopGridVideos();
+  const img=$("camBig"),vid=$("camVid");img.src=camSrc(c);img.alt=c.name;img.hidden=false;vid.hidden=true;$("camLive").hidden=true;
+  $("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+(c.live?" · kobler til live video …":" · stillbilde, oppdateres hvert 30. sekund");
+  if(c.live){vid.hidden=false;img.hidden=true;$("camLive").hidden=false;
+    vid.onplaying=null;playStream(vid,c.video,()=>{vid.hidden=true;img.hidden=false;$("camLive").hidden=true;
+      $("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+" · live video svarte ikke, viser stillbilde"});
+    vid.addEventListener("playing",()=>{$("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+" · live video"},{once:true})}
+  $("camModal").classList.add("show")}
 $("camList").onclick=e=>{const b=e.target.closest(".cam");if(b)showCam(b.dataset.i)};
-$("camClose").onclick=()=>{$("camModal").classList.remove("show");openCam=null};
+function closeCam(){$("camModal").classList.remove("show");stopStream($("camVid"));openCam=null;if(tab==="kamera")renderCams()}
+$("camClose").onclick=closeCam;
 function drawCamMap(){G.cam.clearLayers();if(S.camMap)
-  for(const c of S.cam)G.cam.pt(c.lat,c.lon,{radius:5,color:"#0c0f12",weight:1,fillColor:"#2fd4e0",fillOpacity:c.ok?.9:.3},
-    ()=>`<b>${esc(c.name)}</b> ${road(c.road)}<br>${esc(c.dir?"Mot "+c.dir:"")}<img src="${esc(camSrc(c))}" alt=""><a href="#" data-cam="${esc(c.id)}">Åpne stort</a>`);
+  for(const c of S.cam)G.cam.pt(c.lat,c.lon,{radius:c.live?6:5,color:c.live?"#e8251a":"#0c0f12",weight:c.live?2:1,fillColor:"#2fd4e0",fillOpacity:c.ok?.9:.3},
+    ()=>`<b>${esc(c.name)}</b> ${road(c.road)}${c.live?' <span class="livebadge" style="position:static">LIVE</span>':""}<br>${esc(c.dir?"Mot "+c.dir:"")}<img src="${esc(camSrc(c))}" alt=""><a href="#" data-cam="${esc(c.id)}">${c.live?"▶ Se live video":"Åpne stort"}</a>`);
   G.cam.flush()}
 
 /* ---------- ATK / kontrollplasser (NVDB) ---------- */
@@ -694,17 +741,19 @@ $("sFollow").onchange=e=>{S.follow=e.target.checked;store.set("follow",S.follow)
 $("sPlanned").onchange=e=>{S.planned=e.target.checked;store.set("planned",S.planned);renderVei()};
 $("sCamMap").onchange=e=>{S.camMap=e.target.checked;store.set("cammap",S.camMap);drawCamMap()};
 $("sProxy").onchange=e=>store.set("proxy",e.target.checked);
-for(const m of document.querySelectorAll(".modal"))m.addEventListener("click",e=>{if(e.target===m){m.classList.remove("show");$("cross").classList.remove("show")}});
+for(const m of document.querySelectorAll(".modal"))m.addEventListener("click",e=>{if(e.target===m){if(m.id==="camModal")return closeCam();m.classList.remove("show");$("cross").classList.remove("show")}});
 
 /* ---------- oppdateringssløyfe ---------- */
 $("refresh").onclick=()=>{loadPol();loadSit();loadCam();loadNvdb(true)};
 let tick=0;
 setInterval(()=>{if(document.hidden)return;tick++;
   loadPol();if(tick%2===0)loadSit();if(tick%10===0)loadCam();
-  if(openCam)$("camBig").src=camSrc(openCam);
-  if(tab==="kamera")for(const img of document.querySelectorAll("#camList img")){const id=img.closest(".cam").dataset.i;const c=S.cam.find(x=>x.id===id);if(c)img.src=camSrc(c)}
   drawTips()},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPol();loadSit()}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPol();loadSit()}else stopGridVideos()});
+/* stillbilder byttes hvert 30. sekund (Vegvesenet oppdaterer de fleste kamera hvert minutt eller oftere) */
+setInterval(()=>{if(document.hidden)return;
+  if(openCam&&!$("camBig").hidden)$("camBig").src=camSrc(openCam);
+  if(tab==="kamera")for(const img of document.querySelectorAll("#camList img")){const id=img.closest(".cam").dataset.i;const c=S.cam.find(x=>x.id===id);if(c)img.src=camSrc(c)}},30000);
 
 /* ================= KJØREMODUS ================= */
 const D={on:false,muted:store.get("dmute",false),heading:null,prev:null,speed:null,alerted:{},wake:null,ac:null,map:null,me:null,layer:null,
