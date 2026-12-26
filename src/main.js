@@ -1,0 +1,33 @@
+import "./styles.css";
+import { initState } from "./state.js";
+import { initMap } from "./map.js";
+import { initUiNavigation } from "./ui/navigation.js";
+import { initDataPolice } from "./data/police.js";
+import { initDataTraffic } from "./data/traffic.js";
+import { initDataCameras } from "./data/cameras.js";
+import { initUiTips } from "./ui/tips.js";
+import { initUiSettings } from "./ui/settings.js";
+import { initRefresh } from "./refresh.js";
+import { initDrive } from "./drive.js";
+import { initUiLayers } from "./ui/layers.js";
+import { initMapLive } from "./map-live.js";
+import { initDataWeather } from "./data/weather.js";
+import { initDataTolls } from "./data/tolls.js";
+import { initStartup } from "./startup.js";
+
+// Oppstart skjer eksplisitt i samme rekkefølge som før moduldelingen.
+initState();
+initMap();
+initUiNavigation();
+initDataPolice();
+initDataTraffic();
+initDataCameras();
+initUiTips();
+initUiSettings();
+initRefresh();
+initDrive();
+initUiLayers();
+initMapLive();
+initDataWeather();
+initDataTolls();
+initStartup();

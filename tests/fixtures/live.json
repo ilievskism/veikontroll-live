@@ -1,0 +1,66 @@
+{
+  "weather": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [10.7, 59.8],
+              [10.9, 59.8],
+              [10.9, 60],
+              [10.7, 60],
+              [10.7, 59.8]
+            ]
+          ]
+        },
+        "properties": {
+          "riskMatrixColor": "yellow",
+          "title": "Testvarsel om is",
+          "description": "Falskt farevarsel for testing",
+          "area": "Oslo",
+          "eventEndingTime": "2026-12-27T12:00:00Z"
+        }
+      }
+    ]
+  },
+  "vehicles": {
+    "data": {
+      "vehicles": [
+        {
+          "vehicleId": "bus-1",
+          "mode": "bus",
+          "bearing": 90,
+          "delay": 120,
+          "lastUpdated": "2026-12-26T12:00:00Z",
+          "destinationName": "Teststopp",
+          "location": { "latitude": 59.915, "longitude": 10.75 },
+          "line": { "publicCode": "31", "lineName": "Testbuss" },
+          "codespace": { "codespaceId": "TEST" }
+        }
+      ]
+    }
+  },
+  "aircraft": {
+    "ac": [
+      {
+        "hex": "abc123",
+        "lat": 59.93,
+        "lon": 10.8,
+        "track": 100,
+        "gs": 200,
+        "alt_baro": 12000,
+        "flight": "TEST123",
+        "r": "LN-TEST",
+        "t": "A320"
+      }
+    ]
+  },
+  "radar": {
+    "host": "https://fixtures.invalid",
+    "radar": { "past": [{ "path": "/radar", "time": 1798286400 }] }
+  },
+  "limit": { "elements": [{ "tags": { "maxspeed": "50" } }] }
+}

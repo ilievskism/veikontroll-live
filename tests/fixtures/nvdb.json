@@ -1,0 +1,40 @@
+{
+  "162": {
+    "objekter": [
+      {
+        "geometri": { "wkt": "POINT Z (10.7522 59.915 5)" },
+        "egenskaper": [
+          { "navn": "Navn", "verdi": "Testfotoboks" },
+          { "navn": "Kontrollretning", "verdi": "Nord" }
+        ]
+      }
+    ]
+  },
+  "823": {
+    "objekter": [
+      {
+        "geometri": { "wkt": "LINESTRING (10.76 59.925, 10.77 59.93)" },
+        "egenskaper": [{ "navn": "Navn", "verdi": "Teststrekning" }]
+      }
+    ]
+  },
+  "44": {
+    "objekter": [
+      {
+        "geometri": { "wkt": "POINT (10.78 59.94)" },
+        "egenskaper": [{ "navn": "Navn", "verdi": "Testkontrollplass" }]
+      }
+    ]
+  },
+  "45": {
+    "objekter": [
+      {
+        "geometri": { "wkt": "POINT (10.75 59.95)" },
+        "egenskaper": [
+          { "navn": "Navn", "verdi": "Testbom" },
+          { "navn": "Takst liten bil", "verdi": 25 }
+        ]
+      }
+    ]
+  }
+}

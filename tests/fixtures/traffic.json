@@ -1,0 +1,57 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "RECORD_ID": "vei-1",
+        "SITUATION_TYPE": "Accident",
+        "DESCRIPTION": "Testulykke: ett felt sperret.",
+        "LOCATION_DESCRIPTION": "Testkrysset i Oslo",
+        "ROAD_NUMBER": "E6",
+        "SEVERITY": "high",
+        "START_TIME": "2026-12-26T11:00:00Z",
+        "END_TIME": "2026-12-27T12:00:00Z",
+        "COORDINATES_FOR_DISPLAY_LATITUDE": 59.92,
+        "COORDINATES_FOR_DISPLAY_LONGITUDE": 10.7522
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "RECORD_ID": "vei-1",
+        "DESCRIPTION": "Duplikat som skal fjernes",
+        "COORDINATES_FOR_DISPLAY_LATITUDE": 59.92,
+        "COORDINATES_FOR_DISPLAY_LONGITUDE": 10.7522
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "RECORD_ID": "vei-2",
+        "SITUATION_TYPE": "MaintenanceWorks",
+        "DESCRIPTION": "Planlagt testarbeid.",
+        "LOCATION_DESCRIPTION": "Testveien",
+        "ROAD_NUMBER": "R4",
+        "SEVERITY": "low",
+        "START_TIME": "2026-12-27T15:00:00Z",
+        "END_TIME": "2026-12-28T18:00:00Z",
+        "COORDINATES_FOR_DISPLAY_LATITUDE": 59.93,
+        "COORDINATES_FOR_DISPLAY_LONGITUDE": 10.75
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "RECORD_ID": "vei-3",
+        "SITUATION_TYPE": "RoadOrCarriagewayOrLaneManagement",
+        "DESCRIPTION": "Hardangervidda er stengt i testdata.",
+        "LOCATION_DESCRIPTION": "Hardangervidda",
+        "ROAD_NUMBER": "R7",
+        "SEVERITY": "highest",
+        "COORDINATES_FOR_DISPLAY_LATITUDE": 60.42,
+        "COORDINATES_FOR_DISPLAY_LONGITUDE": 7.7
+      }
+    }
+  ]
+}
