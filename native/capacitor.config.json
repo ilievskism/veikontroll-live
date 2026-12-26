@@ -1,0 +1,23 @@
+{
+  "appId": "no.ilievskism.veikontroll",
+  "appName": "Veikontroll",
+  "webDir": "www",
+  "server": {
+    "url": "https://ilievskism.github.io/veikontroll-live/",
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "ilievskism.github.io",
+      "*.github.io"
+    ]
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0c0f12",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

@@ -355,15 +355,23 @@ const fmtDate=t=>t?new Date(t).toLocaleString("no-NO",{weekday:"short",day:"nume
 const road=r=>{if(!r)return"";const k=r[0];const txt=k==="E"?r:k==="R"?"Rv "+r.slice(1):k==="F"?"Fv "+r.slice(1):r;return`<span class="road ${k==="E"?"E":k==="R"?"R":""}">${esc(txt)}</span>`};
 
 const hostPref={};
+/* I iPhone-appen (Capacitor) hentes data direkte fra telefonen: ingen CORS-sperrer og ingen mellomledd */
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+async function jfetch(url,opt={}){
+  const H=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;
+  if(!H)return fetch(url,opt);
+  const r=await H.request({url,method:opt.method||"GET",headers:Object.assign({"User-Agent":"VeikontrollLive/1.0 github.com/ilievskism"},opt.headers||{}),
+    data:opt.body?JSON.parse(opt.body):undefined,responseType:"json",connectTimeout:15000,readTimeout:20000});
+  return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>typeof r.data==="string"?JSON.parse(r.data):r.data}}
 async function getJSON(url,ms=25000){
   const host=new URL(url).host;
   if(/politiloggen|ogckart/.test(host))url+=(url.includes("?")?"&":"?")+"_t="+Date.now();
-  const order=store.get("proxy",true)?[0,1,2]:[0];
+  const order=store.get("proxy",true)&&!NATIVE?[0,1,2]:[0];
   if(hostPref[host]!=null){order.splice(order.indexOf(hostPref[host]),1);order.unshift(hostPref[host])}
   let last;
   for(const i of order){
     const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),ms);
-    try{const r=await fetch(PROXIES[i](url),{signal:ctl.signal,headers:{Accept:"application/json"}});
+    try{const r=await jfetch(PROXIES[i](url),{signal:ctl.signal,headers:{Accept:"application/json"}});
       if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();hostPref[host]=i;return j}
     catch(e){last=e}finally{clearTimeout(tm)}
   }
@@ -507,7 +515,7 @@ let polMode=null; // "direct" eller "mirror"
 async function polDirect(){
   let u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn"+(S.district?"&DistrictIds="+S.district:"")+"&_t="+Date.now();
   const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
-  try{const r=await fetch(u,{signal:ctl.signal,headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);
+  try{const r=await jfetch(u,{signal:ctl.signal,headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);
     const j=await r.json();return{list:j.messageThreads||[],when:Date.now()}}finally{clearTimeout(tm)}}
 async function polMirror(){
   const r=await fetch(POL_MIRROR+"?_t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
@@ -809,7 +817,7 @@ async function fetchLimit(pos){
   D.limitT=now;
   const q=`[out:json][timeout:8];way(around:25,${pos[0]},${pos[1]})[highway][maxspeed];out tags;`;
   try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
-    const r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{signal:ctl.signal});const j=await r.json();
+    const r=await jfetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{signal:ctl.signal});const j=await r.json();
     const w=(j.elements||[]).map(e=>parseInt(e.tags&&e.tags.maxspeed,10)).filter(n=>n>0);
     D.limitAt=pos;D.limit=w.length?w[0]:null;const el=$("dLimit");el.hidden=!D.limit;el.textContent=D.limit||""}catch(e){}}
 function driveRender(){
@@ -928,7 +936,7 @@ const ENTUR="https://api.entur.io/realtime/v2/vehicles/graphql";
 const MODE_NO={bus:"Buss",coach:"Ekspressbuss",tram:"Trikk",rail:"Tog",metro:"T-bane",water:"Båt",ferry:"Ferje",air:"Fly",unknown:"Kjøretøy"};
 let vehFull=true,vehBusy=false,vehNote="";
 async function entur(q){const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),15000);
-  try{const r=await fetch(ENTUR,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json","ET-Client-Name":"ilievskism-veikontrolllive"},body:JSON.stringify({query:q})});
+  try{const r=await jfetch(ENTUR,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json","ET-Client-Name":"ilievskism-veikontrolllive"},body:JSON.stringify({query:q})});
     if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();if(j.errors&&!j.data)throw new Error(j.errors[0].message);return j}finally{clearTimeout(tm)}}
 async function loadVeh(){
   if(!layerOn("veh")||vehBusy||document.hidden)return;
@@ -961,7 +969,7 @@ async function loadFly(){
   const c=map.getCenter(),b=map.getBounds();const nm=Math.max(20,Math.min(250,Math.round(dist(c.lat,c.lng,b.getNorth(),b.getEast())/1.852)));
   const urls=[`https://opendata.adsb.fi/api/v3/lat/${c.lat.toFixed(3)}/lon/${c.lng.toFixed(3)}/dist/${nm}`,`https://api.airplanes.live/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`];
   try{let j=null,err;for(const u of urls){try{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),12000);
-        const r=await fetch(u,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error("HTTP "+r.status);j=await r.json();break}catch(e){err=e}}
+        const r=await jfetch(u,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error("HTTP "+r.status);j=await r.json();break}catch(e){err=e}}
     if(!j)throw err;
     const now=Date.now(),seen=new Set();
     for(const a of j.ac||j.aircraft||[]){if(a.lat==null||a.lon==null)continue;seen.add(a.hex);

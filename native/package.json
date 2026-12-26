@@ -1,0 +1,13 @@
+{
+  "name": "veikontroll-live-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "iPhone-app for Veikontroll (Capacitor)",
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/ios": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
