@@ -13,10 +13,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<script src="lib/maplibre-gl.js"></script>
-<script src="lib/pmtiles.js"></script>
-<script src="lib/basemaps.js"></script>
-<script src="lib/kart.js"></script>
 <style>
 /* VOICE: kontrollrom – nøkternt, raskt å lese, alarmfarge bare der det betyr noe
    IDEA: et operasjonssentral-panel i lomma
@@ -298,7 +294,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
     <h4>Bakgrunnskart</h4>
     <div id="baseList"></div>
     <h4>Uten nett</h4>
-    <p class="note" id="offlineNote">Vektorkartet kan lagres på telefonen. Norgeskartet (PMTiles) er ca. 53 MB og dekker hele landet i oversikt. Detaljer for området du ser på kan lastes ned i tillegg.</p>
+    <p class="note" id="offlineNote">Norgeskartet (PMTiles) er en oversikt over hele landet, ca. 53 MB. Det viser ikke gater godt nok til kjøring. For gatedetaljer uten nett: last ned kart for området du ser på, mens du har nett.</p>
     <div class="row2" style="justify-content:stretch;flex-direction:column">
       <button class="ghost" id="dlNorway">Last ned Norgeskart (PMTiles)</button>
       <button class="ghost" id="dlArea">Last ned kart for dette området</button>
@@ -322,6 +318,10 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
   </div>
 </div>
 
+<script src="lib/maplibre-gl.js"></script>
+<script src="lib/pmtiles.js"></script>
+<script src="lib/basemaps.js"></script>
+<script src="lib/kart.js"></script>
 <script>
 {
 /* ---------- konstanter ---------- */
@@ -406,7 +406,9 @@ function setStatus(k,st,label,t){S.status[k]={st,label,t:t||Date.now()};
 /* ---------- kart (MapLibre GL: vektor, PMTiles Norge, Kartverket, terreng) ---------- */
 VKMap.registerProtocol();
 const BASES=VKMap.BASES;
-let baseName=store.get("base",VKMap.defaultBase());if(!BASES[baseName])baseName=VKMap.defaultBase();
+let preferredBase=VKMap.normalizeBase(store.get("base",VKMap.defaultBase()));if(!BASES[preferredBase])preferredBase=VKMap.defaultBase();
+let baseName=preferredBase;if(navigator.onLine===false&&preferredBase==="Mørkt vektorkart")baseName="PMTiles Norge (oversikt)";
+let autoBase=baseName!==preferredBase;
 function mapStyle(base){return VKMap.mapStyle(base)}
 const map=new maplibregl.Map({container:"map",style:mapStyle(BASES[baseName]),center:[S.center[1],S.center[0]],zoom:10,maxPitch:75,attributionControl:{compact:true}});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"bottom-left");
@@ -414,17 +416,19 @@ map.addControl(new maplibregl.ScaleControl({unit:"metric"}),"bottom-left");
 map.touchZoomRotate.enableRotation();
 const ll=(lat,lon)=>[lon,lat];
 const setView=(p,z,m)=>(m||map).jumpTo({center:ll(p[0],p[1]),zoom:z});
-function setBase(name){if(!BASES[name])return;baseName=name;store.set("base",name);VKMap.applyBase(map,BASES[name]);
+function setBase(name,persist){if(!BASES[name])return;baseName=name;if(persist!==false){preferredBase=name;autoBase=false;store.set("base",name)}
+  VKMap.applyBase(map,BASES[name]);
   if(typeof D!=="undefined"&&D.map)VKMap.applyBase(D.map,BASES[name]==="b-light"||BASES[name]==="b-color"||BASES[name]==="b-osm"?"b-vector":BASES[name])}
-/* reserve: vektor → PMTiles Norge → Kartverket → OpenStreetMap */
+/* reserve: vektor → PMTiles Norge → Kartverket → OpenStreetMap. Automatiske bytter lagres ikke. */
 {const fail={ofm:0,norge:0,kv:0},ok={ofm:0,norge:0,kv:0};
  map.on("sourcedata",e=>{if(e.tile&&ok[e.sourceId]!=null)ok[e.sourceId]++});
  map.on("error",e=>{
-  if(e.sourceId==="ofm"&&!ok.ofm&&++fail.ofm>=6&&baseName==="Mørkt vektorkart"){setBase(navigator.onLine===false?"PMTiles Norge (uten nett)":"PMTiles Norge (uten nett)");alertBox("Vektorkartet svarte ikke – bytter til PMTiles for Norge.")}
-  else if(e.sourceId==="norge"&&!ok.norge&&++fail.norge>=4&&baseName==="PMTiles Norge (uten nett)"){setBase("Mørkt kart (Kartverket)");alertBox("PMTiles svarte ikke – bytter til Kartverket.")}
-  else if(e.sourceId==="kv"&&!ok.kv&&++fail.kv>=6&&baseName.indexOf("Kartverket")>=0){setBase("OpenStreetMap");alertBox("Kartverket svarte ikke – bytter til OpenStreetMap.")}
+  if(e.sourceId==="ofm"&&!ok.ofm&&++fail.ofm>=6&&baseName==="Mørkt vektorkart"){autoBase=true;setBase("PMTiles Norge (oversikt)",false);alertBox("Vektorkartet svarte ikke – bytter til PMTiles-oversikt for Norge.")}
+  else if(e.sourceId==="norge"&&!ok.norge&&++fail.norge>=4&&baseName==="PMTiles Norge (oversikt)"){autoBase=true;setBase("Mørkt kart (Kartverket)",false);alertBox("PMTiles svarte ikke – bytter til Kartverket.")}
+  else if(e.sourceId==="kv"&&!ok.kv&&++fail.kv>=6&&baseName.indexOf("Kartverket")>=0){autoBase=true;setBase("OpenStreetMap",false);alertBox("Kartverket svarte ikke – bytter til OpenStreetMap.")}
  })}
-window.addEventListener("offline",()=>{if(baseName==="Mørkt vektorkart"){setBase("PMTiles Norge (uten nett)");alertBox("Uten nett – viser lagret Norgeskart.")}});
+window.addEventListener("offline",()=>{if(baseName==="Mørkt vektorkart"){autoBase=true;setBase("PMTiles Norge (oversikt)",false);alertBox("Uten nett – viser lagret norgeskart i oversikt.")}});
+window.addEventListener("online",()=>{if(autoBase&&preferredBase&&BASES[preferredBase]){autoBase=false;setBase(preferredBase,false);alertBox("Nett igjen – viser valgt kart.")}});
 
 /* Punkt- og linjegrupper (erstatter Leaflet-lagene). Hver gruppe er én GeoJSON-kilde. */
 class Grp{
@@ -510,7 +514,7 @@ $("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;tab=b.data
   if(tab==="kamera")renderCams();else stopGridVideos()};
 
 /* ---------- POLITI ---------- */
-$("polChips").innerHTML=POL_CATS.map(c=>`<button class="chip${c===S.polCat?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
+renderPolChips();
 $("polChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.polCat=b.dataset.c;
   for(const x of $("polChips").children)x.classList.toggle("on",x===b);renderPol()};
 const polText=t=>(t.messages||[]).map(m=>m.text).join(" ");
@@ -886,10 +890,13 @@ const LAYERS=[
  ["radar","Nedbørsradar","#4aa8ff",false],["veh","Kollektiv live (buss, tog, trikk, båt)","#ff7a1a",false],["fly","Fly live","#d0d6dd",false]];
 const LV=store.get("layers",{});const layerOn=k=>LV[k]!=null?LV[k]:(LAYERS.find(l=>l[0]===k)||[])[3];
 function controlsOn(){return S.controls!==false}
+function renderPolChips(){$("polChips").innerHTML=POL_CATS.filter(c=>c!=="Kontroller"||controlsOn()).map(c=>`<button class="chip${c===S.polCat?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("")}
 function applyControlUi(){const on=controlsOn();
   $("tipBtn").hidden=!on;
   $("dTipSpeed").hidden=!on;$("dTipOther").hidden=!on;
   const tab=$("tabs").querySelector('[data-p="kontroll"]');if(tab)tab.hidden=!on;
+  if(!on&&S.polCat==="Kontroller")S.polCat="Alle";
+  renderPolChips();
   if(!on&&tab&&tab.classList.contains("on")){$("tabs").querySelector('[data-p="kart"]').click()}
 }
 function applyLayerPrefs(){for(const[k]of LAYERS){const on=layerOn(k)&&(!/^(atk|kp|tip)$/.test(k)||controlsOn());

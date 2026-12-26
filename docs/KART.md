@@ -7,7 +7,7 @@ Fase 4. Standardkartet er et mørkt vektorkart som passer resten av appen.
 | Valg i lagvelgeren | Når det brukes |
 |---|---|
 | Mørkt vektorkart | Standard når telefonen har nett. OpenFreeMap (OpenMapTiles) med norske navn. |
-| PMTiles Norge (uten nett) | Hele fastlands-Norge i én fil: `maps/norway.pmtiles`. Fungerer uten nett når fila er lastet ned. |
+| PMTiles Norge (oversikt) | Hele fastlands-Norge i én fil: `maps/norway.pmtiles`. Oversikt, ikke gatenivå. Kan brukes uten nett når fila er lastet ned. |
 | Kartverket mørkt, lyst og farger | Som før, rasterkart. |
 | OpenStreetMap | Siste reserve. |
 
@@ -35,7 +35,11 @@ Protomaps sine daglige planetfiler kan ikke brukes direkte fra nettleseren: de m
 1. **Last ned Norgeskart (PMTiles)** lagrer `maps/norway.pmtiles` på enheten (ca. 53 MB).
 2. **Last ned kart for dette området** lagrer OpenFreeMap-fliser for utsnittet, zoom 8–14. OpenFreeMap tillater høyst 3000 fliser og 50 MB per nedlasting, og bare når brukeren selv starter den.
 
-Service worker-en cacher bare kartfliser, fonter og den nedlastede PMTiles-fila. Live-data (politi, vei, kamera) hentes fortsatt fra nettet.
+Service worker-en lagrer bare det brukeren selv laster ned: Norgeskartet og fliser fra «Last ned kart for dette området». Vanlig kartvisning går rett på nett. TileJSON hentes network-first, slik at en ny OpenFreeMap-versjon ikke blir låst. Live-data (politi, vei, kamera) caches aldri.
+
+Automatisk bytte til PMTiles når nettet faller bort, lagres ikke. Når nettet kommer tilbake, vises kartet brukeren hadde valgt.
+
+I iPhone-appen virker service worker bare hvis `ilievskism.github.io` står i `WKAppBoundDomains`. Det er en egen oppgave i Fase 2.
 
 ## Oppdatere norgeskartet
 
@@ -47,6 +51,8 @@ pmtiles extract https://build.protomaps.com/ÅÅÅÅMMDD.pmtiles maps/norway.pmt
 Bytt dato til en fersk bygg fra https://maps.protomaps.com/builds. Ikke legg inn en fil over 100 MB.
 
 Når Codex har delt `index.html` i moduler, flyttes kartoppsettet til `src/map.js`. `lib/kart.js` kan da importeres derfra.
+
+På sikt bør `maps/norway.pmtiles` ligge utenfor git, for eksempel i objektlager med CORS og range-støtte. Hver oppdatering legger ellers 53 MB til i historikken.
 
 ## Lisens og kreditering
 
