@@ -1,0 +1,39 @@
+name: iOS bygg (sjekk)
+# Bygger iPhone-appen for simulator uten signering, slik at Swift-feil i native/ blir oppdaget i PR-en.
+# Laster ikke opp noe og bruker ingen secrets. TestFlight ligger i ios-testflight.yml.
+on:
+  pull_request:
+    paths:
+      - "native/**"
+      - ".github/workflows/ios-bygg.yml"
+  workflow_dispatch:
+concurrency:
+  group: ios-bygg-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Vis Xcode-versjon
+        run: xcodebuild -version
+      - name: Lag iOS-prosjektet (Capacitor)
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add ios
+          npx cap sync ios
+          bash ci/patch-ios.sh
+      - name: Bygg for simulator
+        run: |
+          cd ios/App
+          if [ -d App.xcworkspace ]; then T=(-workspace App.xcworkspace); else T=(-project App.xcodeproj); fi
+          set -o pipefail
+          xcodebuild "${T[@]}" -scheme App -configuration Debug -destination "generic/platform=iOS Simulator" \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 80
