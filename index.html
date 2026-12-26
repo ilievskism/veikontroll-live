@@ -113,6 +113,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
 .primary{background:var(--tip);color:#111;border:0;border-radius:10px;height:44px;padding:0 16px;font-weight:600}
 .ghost{background:none;border:1px solid var(--line);border-radius:10px;height:44px;padding:0 16px}
 .note{font-size:13px;color:var(--mut)}
+.set label[hidden]{display:none}
 .set label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .set input[type=checkbox]{width:22px;height:22px}
 .drivebtn{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
@@ -304,6 +305,7 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
     <label>Vis planlagte veimeldinger (ikke bare aktive nå) <input type="checkbox" id="sPlanned"></label>
     <label>Vis alle kamera på kartet <input type="checkbox" id="sCamMap" checked></label>
     <label>Bruk proxy hvis en kilde blokkeres <input type="checkbox" id="sProxy" checked></label>
+    <label id="sBgRow" hidden>Varsle om farer med låst skjerm (kjøremodus) <input type="checkbox" id="sBg" checked></label>
     <p class="note">Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera, fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar (RainViewer), fly (<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0), terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre GL.</p>
     <p class="note">Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder hvert 30. sekund. Kamera merket LIVE viser direkte video fra Statens vegvesen.</p>
     <div class="row2"><button class="primary" id="setClose">Ferdig</button></div>
@@ -773,9 +775,9 @@ function beep(n){try{if(!D.ac)return;const t=D.ac.currentTime;for(let i=0;i<(n==
   g.gain.setValueAtTime(0,t+i*.22);g.gain.linearRampToValueAtTime(.35,t+i*.22+.02);g.gain.linearRampToValueAtTime(0,t+i*.22+.16);o.start(t+i*.22);o.stop(t+i*.22+.18)}}catch(e){}}
 function speak(txt,n){if(D.muted)return;beep(n);try{const u=new SpeechSynthesisUtterance(txt);u.lang="nb-NO";
   const v=speechSynthesis.getVoices().find(v=>/^(nb|no|nn)/i.test(v.lang));if(v)u.voice=v;u.rate=1.05;setTimeout(()=>speechSynthesis.speak(u),n===0?0:450)}catch(e){}}
-function hazards(){
-  const H=[],P=S.gps;if(!P)return H;
-  const add=(o)=>{o.d=dist(P[0],P[1],o.lat,o.lon);if(o.d<=25)H.push(o)};
+function hazards(P0,maxKm){
+  const H=[],P=P0||S.gps,R=maxKm||25;if(!P)return H;
+  const add=(o)=>{o.d=dist(P[0],P[1],o.lat,o.lon);if(o.d<=R)H.push(o)};
   for(const a of S.atk)add({id:"atk"+a.lat.toFixed(5)+a.lon.toFixed(5),label:"Fotoboks",sub:a.name,lat:a.lat,lon:a.lon,alert:.8,c:"#ff4d5e",say:"Fotoboks"});
   for(const s of S.satk){let best=null,bd=1e9;for(const p of s.pts){const d=dist(P[0],P[1],p[0],p[1]);if(d<bd){bd=d;best=p}}
     if(best)add({id:"satk"+s.name,label:"Streknings-ATK",sub:s.name,lat:best[0],lon:best[1],alert:1.2,c:"#ff4d5e",say:"Streknings A T K, hold fartsgrensen"})}
@@ -826,6 +828,7 @@ function driveRender(){
   for(const h of ahead){if(h.d<=h.alert&&!D.alerted[h.id]){D.alerted[h.id]=Date.now();
     speak(h.any?h.say+", cirka "+sayDist(h.d)+" unna":h.say+" om "+sayDist(h.d),h.c==="#e8251a"||h.label==="Fotoboks"?3:2);const n=$("dNext");n.classList.remove("dflash");void n.offsetWidth;n.classList.add("dflash");}}
   for(const k in D.alerted)if(Date.now()-D.alerted[k]>30*60000)delete D.alerted[k];
+  bgSync(false);
   if(S.gps&&S.alerts&&S.alerts.length){D.met=D.met||{};for(const a of alertsAt(S.gps[0],S.gps[1])){const id=a.title+a.end;if(!D.met[id]){D.met[id]=1;speak("Farevarsel her: "+a.title,1)}}}
   const n=ahead[0];const el=$("dNext");
   if(n){el.className="dnext"+(n.d<=n.alert?" warn":"");el.style.setProperty("--c",n.c);
@@ -852,18 +855,43 @@ function driveStart(){
   if(watchId==null)startGps(false);
   loadAlerts();
   speak(D.muted?"":"Kjøremodus på. Jeg sier fra om kontroller og farer foran deg.",0);
+  bgStart();
   driveRender();D.clock=setInterval(()=>{$("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"});
     if(D.lastFix&&Date.now()-D.lastFix>15000)$("dGps").innerHTML='<i class="dot err"></i>Mistet GPS';if(D.on)driveRender()},5000);
   $("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"})}
-function driveStop(){D.on=false;$("drive").hidden=true;clearInterval(D.clock);try{D.wake&&D.wake.release()}catch(e){}D.wake=null;
+function driveStop(){D.on=false;bgStop();$("drive").hidden=true;clearInterval(D.clock);try{D.wake&&D.wake.release()}catch(e){}D.wake=null;
   try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
   setTimeout(()=>map.resize(),80);renderAll()}
 $("driveBtn").onclick=driveStart;$("dExit").onclick=driveStop;
-$("dMute").onclick=()=>{D.muted=!D.muted;store.set("dmute",D.muted);$("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";if(!D.muted)speak("Lyd på",1)};
+$("dMute").onclick=()=>{D.muted=!D.muted;store.set("dmute",D.muted);$("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";if(!D.muted)speak("Lyd på",1);bgSync(true)};
 function quickTip(type){const P=S.gps;if(!P){speak("Venter på GPS",1);return}
   S.tips.push({lat:P[0],lon:P[1],type,t:Date.now()});store.set("tips",S.tips);drawTips();renderKtrl();D.alerted["tip"+S.tips[S.tips.length-1].t]=Date.now();
   beep(1);speak("Lagret",0)}
 $("dTipSpeed").onclick=()=>quickTip(TIP_TYPES[0]);$("dTipOther").onclick=()=>quickTip(TIP_TYPES[4]);
+
+/* ---------- varsler med låst skjerm (bare iPhone-appen, plugin «Bakgrunnsvarsel» i native/plugins) ----------
+   Nettappen stopper når skjermen låses. Derfor sendes farene rundt deg til Swift-pluginen, som følger GPS-en
+   og varsler med lokalt varsel og opplesning. Mens appen er åpen, varsler nettappen selv som før. */
+const BG=NATIVE&&Capacitor.isPluginAvailable&&Capacitor.isPluginAvailable("Bakgrunnsvarsel")?Capacitor.Plugins.Bakgrunnsvarsel:null;
+const BG_RUS=/promille|ruskontroll|ruspåvirk|ruskjøring/i;
+let bgOn=false,bgLast=0;
+const bgWanted=()=>!!BG&&store.get("bgvarsel",true);
+function bgSync(force){if(!bgOn||(!force&&Date.now()-bgLast<20000))return;bgLast=Date.now();
+  const P=S.gps||S.center;if(!P)return;
+  const farer=hazards(P,80).filter(h=>h.alert>0&&h.say&&!BG_RUS.test(h.label+" "+h.say)).slice(0,1000)
+    .map(h=>({id:h.id,lat:h.lat,lon:h.lon,varselKm:h.alert,si:h.say,tittel:h.label,under:h.sub||"",alle:!!h.any}));
+  BG.oppdater({farer,varslet:Object.keys(D.alerted),lyd:!D.muted}).catch(()=>{})}
+async function bgStart(){if(!bgWanted()||bgOn)return;
+  try{const r=await BG.start({lyd:!D.muted});
+    if(!D.on){BG.stopp().catch(()=>{});return}
+    bgOn=true;bgSync(true);
+    if(r&&r.varsler===false)alertBox("Varsler er slått av for Veikontroll. Slå dem på i Innstillinger på iPhone for å få varsler med låst skjerm.")}
+  catch(e){bgOn=false}}
+function bgStop(){if(!bgOn)return;bgOn=false;BG.stopp().catch(()=>{})}
+if(BG){BG.addListener("varslet",e=>{if(e&&e.id)D.alerted[e.id]=Date.now()});
+  $("sBgRow").hidden=false;$("sBg").checked=store.get("bgvarsel",true);
+  $("sBg").onchange=e=>{store.set("bgvarsel",e.target.checked);if(!D.on)return;if(e.target.checked)bgStart();else bgStop()};
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)bgSync(true)})}
 
 /* ================= LAG: kollektiv, fly, farevarsler, radar, fjelloverganger, bomstasjoner ================= */
 const LAYERS=[
