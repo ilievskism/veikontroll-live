@@ -7,7 +7,9 @@ on:
       - "native/**"
       - ".github/workflows/ios-bygg.yml"
   workflow_dispatch:
-concurrency: { group: ios-bygg-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: ios-bygg-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   ios:
     runs-on: macos-26
