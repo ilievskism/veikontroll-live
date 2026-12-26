@@ -1,0 +1,32 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [10.75, 59.91] },
+      "properties": {
+        "CAMERA_ID": "still-1",
+        "DESCRIPTION": "Testkamera E6",
+        "ORIENTATION_DESCRIPTION": "nord",
+        "STILL_IMAGE_URL": "https://fixtures.invalid/still.png",
+        "ROAD_NUMBER": "E6",
+        "STATUS_STILL_IMAGE_AVAILABILITY": "available",
+        "VIDEO_SERVICE_LEVEL": 0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [10.76, 59.92] },
+      "properties": {
+        "CAMERA_ID": "live-1",
+        "DESCRIPTION": "Testkamera Ring 3",
+        "ORIENTATION_DESCRIPTION": "øst",
+        "STILL_IMAGE_URL": "https://fixtures.invalid/live.png",
+        "ROAD_NUMBER": "R150",
+        "STATUS_STILL_IMAGE_AVAILABILITY": "available",
+        "VIDEO_SERVICE_LEVEL": 1,
+        "VIDEO_ENCODING_STANDARD": "HLS"
+      }
+    }
+  ]
+}

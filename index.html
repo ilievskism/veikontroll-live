@@ -1,1079 +1,398 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="no">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#111417">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Veikontroll">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<title>Veikontroll Live</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="lib/maplibre-gl.css">
-<style>
-/* VOICE: kontrollrom – nøkternt, raskt å lese, alarmfarge bare der det betyr noe
-   IDEA: et operasjonssentral-panel i lomma
-   PICTURE: kartet er hovedbildet; lister og kamera i faner
-   COLOUR/TYPE: nattsvart panel, stål, alarmrød; Inter Tight + Inter
-   LAYOUT: topplinje med status, innhold, faner nederst som en app */
-:root{--bg:#111417;--panel:#1b2025;--panel2:#232a31;--line:#2e3740;--ink:#e8edf1;--mut:#8d99a5;
---red:#e8251a;--pol:#3d8bff;--vei:#ffb020;--cam:#2fd4e0;--atk:#ff4d5e;--kp:#b26bff;--tip:#ffe14d;--ok:#3ccf7a;
---top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
-h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.1}
-button,select,input{font:inherit;color:inherit}
-button{cursor:pointer}
-:focus-visible{outline:2px solid var(--cam);outline-offset:2px}
-header{padding:calc(var(--top) + 8px) 12px 8px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
-.hrow{display:flex;align-items:center;gap:8px}
-.hrow h1{font-size:20px;flex:1;display:flex;align-items:center;gap:8px}
-.live{width:10px;height:10px;border-radius:50%;background:var(--red);box-shadow:0 0 0 0 rgba(232,37,26,.7);animation:pulse 2s infinite}
-@keyframes pulse{70%{box-shadow:0 0 0 10px rgba(232,37,26,0)}100%{box-shadow:0 0 0 0 rgba(232,37,26,0)}}
-@media(prefers-reduced-motion:reduce){.live{animation:none}}
-.ibtn{min-width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px}
-.ibtn.on{border-color:var(--cam);color:var(--cam)}
-.ctrl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
-.ctrl::-webkit-scrollbar{display:none}
-.ctrl select,.ctrl .ibtn{flex:none;height:40px;font-size:14px}
-select{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:0 10px;font-size:16px;height:44px}
-.status{display:flex;gap:10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;font-size:12px;color:var(--mut);white-space:nowrap}
-.status::-webkit-scrollbar{display:none}
-.status span{flex:none}
-.dlimit[hidden]{display:none!important}
-.status span{display:inline-flex;align-items:center;gap:5px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--mut)}
-.dot.ok{background:var(--ok)}.dot.err{background:var(--red)}.dot.load{background:var(--vei)}
-main{flex:1;position:relative;overflow:hidden}
-.panel{position:absolute;inset:0;overflow-y:auto;padding:12px 12px 24px;display:none}
-.panel.show{display:block}
-#p-kart{padding:0}
-#map{position:absolute;inset:0;background:#0c0f12}
-.overlay{position:absolute;left:10px;right:10px;top:10px;z-index:500;display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
-.pill{pointer-events:auto;background:rgba(27,32,37,.92);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;display:inline-flex;gap:6px;align-items:center;backdrop-filter:blur(4px)}
-.fab{position:absolute;z-index:500;right:12px;bottom:12px;display:flex;flex-direction:column;gap:8px}
-.fab .ibtn{background:rgba(27,32,37,.95);height:48px}
-.fab .tipbtn{background:var(--tip);color:#111;border-color:var(--tip);font-weight:600}
-.cross{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:450;pointer-events:none;display:none}
-.cross.show{display:block}
-nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--bot)}
-nav button{background:none;border:0;padding:8px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mut);min-height:56px;position:relative}
-nav button svg{width:22px;height:22px}
-nav button.on{color:var(--ink)}
-nav button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;height:3px;border-radius:0 0 3px 3px;background:var(--red)}
-nav .cnt{position:absolute;top:4px;right:calc(50% - 22px);background:var(--red);color:#fff;font-size:10px;border-radius:999px;padding:0 5px;line-height:16px}
-.sec{display:flex;align-items:center;gap:8px;margin:4px 0 10px;flex-wrap:wrap}
-.sec h2{font-size:22px;flex:1}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:0 12px;height:36px;font-size:13px}
-.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
-.card.hot{border-color:var(--red);box-shadow:inset 3px 0 0 var(--red)}
-.crow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.crow b{font-size:15px;flex:1}
-.tag{font-size:12px;font-weight:600;border-radius:6px;padding:1px 7px;background:color-mix(in srgb,var(--c,var(--mut)) 20%,transparent);color:var(--c,var(--mut));white-space:nowrap}
-.t{font-size:12px;color:var(--mut);white-space:nowrap}
-.msg{margin-top:8px;padding-left:10px;border-left:2px solid var(--line);font-size:14px}
-.msg .t{display:block}
-.foot{margin-top:8px;font-size:12px;color:var(--mut);display:flex;gap:10px;flex-wrap:wrap}
-.road{font-weight:700;font-size:12px;border-radius:4px;padding:0 6px;background:#f2f2f2;color:#111;white-space:nowrap}
-.road.E{background:#1f7a3a;color:#fff}
-.road.R{background:#1c4fa8;color:#fff}
-.empty{color:var(--mut);text-align:center;padding:30px 10px}
-.err{background:color-mix(in srgb,var(--red) 15%,var(--panel));border-color:var(--red)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:10px}
-.cam{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;text-align:left;width:100%}
-.cam .img{aspect-ratio:16/10;background:#0c0f12 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:12px;position:relative}
-.cam img,.cam video{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
-.livebadge{position:absolute;left:8px;top:8px;z-index:2;background:var(--red);color:#fff;font:700 11px Inter,sans-serif;letter-spacing:.05em;border-radius:5px;padding:2px 7px;display:inline-flex;align-items:center;gap:5px}
-.livebadge::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
-@keyframes blink{50%{opacity:.2}}
-@media(prefers-reduced-motion:reduce){.livebadge::before{animation:none}}
-.modal video{max-width:100%;max-height:75vh;border-radius:8px;background:#000}
-.camwrap{position:relative;width:min(100%,900px);display:flex;justify-content:center}
-.camwrap .livebadge{left:10px;top:10px}
-.cam .cap{padding:8px 10px;font-size:13px}
-.cam .cap b{display:block;font-size:14px}
-input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 12px;font-size:16px;margin-bottom:10px}
-.more{width:100%;height:44px;border-radius:10px;border:1px dashed var(--line);background:none;color:var(--mut)}
-.modal{position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.85);display:none;flex-direction:column;align-items:center;justify-content:center;padding:16px}
-.modal.show{display:flex}
-.modal img{max-width:100%;max-height:75vh;border-radius:8px}
-.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(100%,420px)}
-.modal .box h3{font-size:18px;margin-bottom:10px}
-.opts{display:grid;gap:8px;margin:10px 0}
-.opts button{height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);text-align:left;padding:0 12px}
-.opts button.on{border-color:var(--tip);color:var(--tip)}
-.row2{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
-.primary{background:var(--tip);color:#111;border:0;border-radius:10px;height:44px;padding:0 16px;font-weight:600}
-.ghost{background:none;border:1px solid var(--line);border-radius:10px;height:44px;padding:0 16px}
-.note{font-size:13px;color:var(--mut)}
-.set label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
-.set input[type=checkbox]{width:22px;height:22px}
-.drivebtn{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
-.drive{position:fixed;inset:0;z-index:3000;background:#08090b;color:#fff;display:flex;flex-direction:column;
-  padding:calc(var(--top) + 8px) 10px calc(var(--bot) + 10px);gap:10px}
-.drive[hidden]{display:none}
-.dtop{display:flex;align-items:center;gap:8px}
-.dstat{flex:1;display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut)}
-.dclock{font:700 18px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
-.dbtn{height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#16191c;font-weight:600;font-size:15px}
-.dbtn[aria-pressed=true]{color:var(--vei);border-color:var(--vei)}
-.dexit{color:#fff;background:#2a2f35}
-.dmain{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
-.dleft{display:flex;flex-direction:column;gap:10px}
-.dspeed{display:flex;align-items:center;justify-content:center;gap:18px}
-.dnum{display:flex;align-items:baseline;gap:8px}
-.dnum b{font:700 clamp(64px,20vw,120px)/1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
-.dnum small{font-size:18px;color:var(--mut)}
-.dnum.over b{color:var(--red)}
-.dlimit{width:72px;height:72px;border-radius:50%;background:#fff;border:8px solid var(--red);color:#111;display:flex;align-items:center;justify-content:center;font:800 28px "Inter Tight",sans-serif;flex:none}
-.dnext{border-radius:16px;padding:14px 16px;background:#16191c;border:2px solid var(--line);min-height:92px;display:flex;align-items:center;gap:14px}
-.dnext.warn{border-color:var(--c,var(--red));background:color-mix(in srgb,var(--c,var(--red)) 18%,#16191c)}
-.dnext .ddist{font:800 clamp(34px,10vw,52px)/1 "Inter Tight",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}
-.dnext .dwhat{font-size:20px;font-weight:700;line-height:1.2}
-.dnext .dsub{font-size:14px;color:#c9d1d8;margin-top:2px}
-.dclear{color:var(--mut);font-size:17px;width:100%;text-align:center}
-.dlist{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
-.dlist::-webkit-scrollbar{display:none}
-.dchip{flex:none;border-radius:12px;background:#16191c;border:1px solid var(--line);padding:8px 12px;font-size:14px;display:flex;gap:8px;align-items:center;white-space:nowrap}
-.dchip b{font-variant-numeric:tabular-nums}
-.dmapwrap{flex:1;min-height:140px;border-radius:16px;overflow:hidden;position:relative;background:#0c0f12}
-#dMap{position:absolute;inset:0}
-.dbtm{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.dbig{height:64px;border-radius:16px;border:0;background:var(--tip);color:#111;font-weight:800;font-size:17px}
-.dbig.alt{background:#2a2f35;color:#fff}
-.dflash{animation:flash .6s 3}
-@keyframes flash{50%{background:var(--red)}}
-@media(prefers-reduced-motion:reduce){.dflash{animation:none}}
-@media(orientation:landscape) and (min-width:600px){.dmain{flex-direction:row}.dleft{width:46%;justify-content:center}.dmapwrap{flex:1}}
-.maplibregl-popup-content{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.45 Inter,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.5)}
-.maplibregl-popup-content img{width:240px;max-width:100%;border-radius:6px;display:block;margin-top:6px}
-.maplibregl-popup-content a{color:var(--cam)}
-.maplibregl-popup-close-button{color:var(--mut);font-size:18px;padding:0 6px}
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip{border-top-color:var(--panel)}.maplibregl-popup-anchor-top .maplibregl-popup-tip{border-bottom-color:var(--panel)}
-.maplibregl-popup-anchor-left .maplibregl-popup-tip{border-right-color:var(--panel)}.maplibregl-popup-anchor-right .maplibregl-popup-tip{border-left-color:var(--panel)}
-.maplibregl-ctrl-group{background:var(--panel)!important;border:1px solid var(--line)}
-.maplibregl-ctrl-group button{width:40px;height:40px}.maplibregl-ctrl-group button+button{border-top:1px solid var(--line)!important}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
-.maplibregl-ctrl-attrib{background:rgba(17,20,23,.8)!important;color:var(--mut)}.maplibregl-ctrl-attrib a{color:var(--mut)}
-.maplibregl-ctrl-attrib-button{filter:invert(1)}
-.maplibregl-ctrl-scale{background:rgba(17,20,23,.7);color:var(--ink);border-color:var(--mut)}
-.lay label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
-.lay input{width:22px;height:22px;flex:none}
-.lay h4{margin:14px 0 2px;font:600 13px Inter,sans-serif;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
-.box.lay{max-height:85vh;overflow-y:auto}
-.fab .b3d{font-weight:800;letter-spacing:.02em}
-.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:6px 0 12px}
-.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
-.warn{background:color-mix(in srgb,var(--vei) 14%,var(--panel));border:1px solid color-mix(in srgb,var(--vei) 50%,var(--line));border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:10px}
-</style>
-</head>
-<body>
-<header>
-  <div class="hrow">
-    <h1><span class="live" aria-hidden="true"></span>Veikontroll Live</h1>
-    <button class="ibtn drivebtn" id="driveBtn" aria-label="Start kjøremodus">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 17h14M6 17l1.5-6h9L18 17"/><circle cx="8" cy="18.5" r="1.5"/><circle cx="16" cy="18.5" r="1.5"/></svg>Kjør</button>
-    <button class="ibtn" id="refresh" aria-label="Oppdater alt">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
-    <button class="ibtn" id="openSet" aria-label="Innstillinger">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-  </div>
-  <div class="ctrl">
-    <button class="ibtn" id="gps">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Min posisjon</button>
-    <select id="region" aria-label="Område"></select>
-    <select id="radius" aria-label="Avstand">
-      <option value="10">10 km</option><option value="25">25 km</option><option value="50">50 km</option>
-      <option value="100">100 km</option><option value="250">250 km</option><option value="0">Hele landet</option>
-    </select>
-    <select id="district" aria-label="Politidistrikt"></select>
-  </div>
-  <div class="status" id="status"></div>
-</header>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#111417" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Veikontroll" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" href="%BASE_URL%icon-192.png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icon-192.png" />
+    <title>Veikontroll Live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/lib/maplibre-gl.css" />
+  </head>
+  <body>
+    <header>
+      <div class="hrow">
+        <h1><span class="live" aria-hidden="true"></span>Veikontroll Live</h1>
+        <button
+          class="ibtn drivebtn"
+          id="driveBtn"
+          aria-label="Start kjøremodus"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+          >
+            <path d="M5 17h14M6 17l1.5-6h9L18 17" />
+            <circle cx="8" cy="18.5" r="1.5" />
+            <circle cx="16" cy="18.5" r="1.5" /></svg
+          >Kjør
+        </button>
+        <button class="ibtn" id="refresh" aria-label="Oppdater alt">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+        </button>
+        <button class="ibtn" id="openSet" aria-label="Innstillinger">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
+            />
+          </svg>
+        </button>
+      </div>
+      <div class="ctrl">
+        <button class="ibtn" id="gps">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg
+          >Min posisjon
+        </button>
+        <select id="region" aria-label="Område"></select>
+        <select id="radius" aria-label="Avstand">
+          <option value="10">10 km</option>
+          <option value="25">25 km</option>
+          <option value="50">50 km</option>
+          <option value="100">100 km</option>
+          <option value="250">250 km</option>
+          <option value="0">Hele landet</option>
+        </select>
+        <select id="district" aria-label="Politidistrikt"></select>
+      </div>
+      <div class="status" id="status"></div>
+    </header>
 
-<main>
-  <section class="panel show" id="p-kart">
-    <div id="map"></div>
-    <div class="overlay" id="summary"></div>
-    <svg class="cross" id="cross" viewBox="0 0 28 28"><circle cx="14" cy="14" r="10" fill="none" stroke="#ffe14d" stroke-width="2"/><path d="M14 0v8M14 20v8M0 14h8M20 14h8" stroke="#ffe14d" stroke-width="2"/></svg>
-    <div class="fab">
-      <button class="ibtn" id="btnLayers" aria-label="Velg kartlag">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5"/></svg>Lag</button>
-      <button class="ibtn b3d" id="btn3d" aria-pressed="false" aria-label="3D-terreng">3D</button>
-      <button class="ibtn" id="recenter" aria-label="Sentrer kartet på valgt punkt">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l18-8-8 18-2-8z"/></svg></button>
-      <button class="ibtn tipbtn" id="tipBtn">+ Meld kontroll</button>
+    <main>
+      <section class="panel show" id="p-kart">
+        <div id="map"></div>
+        <div class="overlay" id="summary"></div>
+        <svg class="cross" id="cross" viewBox="0 0 28 28">
+          <circle
+            cx="14"
+            cy="14"
+            r="10"
+            fill="none"
+            stroke="#ffe14d"
+            stroke-width="2"
+          />
+          <path
+            d="M14 0v8M14 20v8M0 14h8M20 14h8"
+            stroke="#ffe14d"
+            stroke-width="2"
+          />
+        </svg>
+        <div class="fab">
+          <button class="ibtn" id="btnLayers" aria-label="Velg kartlag">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M12 3 2 8l10 5 10-5z" />
+              <path d="M2 13l10 5 10-5" /></svg
+            >Lag
+          </button>
+          <button
+            class="ibtn b3d"
+            id="btn3d"
+            aria-pressed="false"
+            aria-label="3D-terreng"
+          >
+            3D
+          </button>
+          <button
+            class="ibtn"
+            id="recenter"
+            aria-label="Sentrer kartet på valgt punkt"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M3 11l18-8-8 18-2-8z" />
+            </svg>
+          </button>
+          <button class="ibtn tipbtn" id="tipBtn">+ Meld kontroll</button>
+        </div>
+      </section>
+
+      <section class="panel" id="p-politi">
+        <div class="sec">
+          <h2>Politiloggen</h2>
+          <span class="t" id="polTime"></span>
+        </div>
+        <div class="chips" id="polChips"></div>
+        <div id="polList"></div>
+      </section>
+
+      <section class="panel" id="p-vei">
+        <div class="sec">
+          <h2>Trafikkmeldinger</h2>
+          <span class="t" id="veiTime"></span>
+        </div>
+        <div id="passList"></div>
+        <div class="chips" id="veiChips"></div>
+        <div id="veiList"></div>
+      </section>
+
+      <section class="panel" id="p-kamera">
+        <div class="sec">
+          <h2>Webkamera</h2>
+          <span class="t" id="camTime"></span>
+        </div>
+        <input
+          type="search"
+          id="camSearch"
+          placeholder="Søk: E6, Ring 3, Lysaker …"
+          aria-label="Søk i kamera"
+        />
+        <div class="chips" id="camChips">
+          <button class="chip on" data-c="alle">Alle kamera</button
+          ><button class="chip" data-c="live">Bare live video</button>
+        </div>
+        <div class="grid" id="camList"></div>
+        <div style="height: 10px"></div>
+        <button class="more" id="camMore">Vis flere kamera</button>
+      </section>
+
+      <section class="panel" id="p-kontroll">
+        <div class="sec"><h2>Kontroller nær deg</h2></div>
+        <div class="warn">
+          Politiet og Vegvesenet publiserer <b>ikke</b> når og hvor de har
+          mobile kontroller. Her ser du det som faktisk finnes: politimeldinger
+          som nevner kontroller, faste fotobokser (ATK), streknings-ATK,
+          Vegvesenets kontrollplasser – og kontroller du selv har meldt.
+        </div>
+        <div id="ktrlList"></div>
+      </section>
+    </main>
+
+    <div class="drive" id="drive" hidden>
+      <div class="dtop">
+        <span class="dstat" id="dGps"
+          ><i class="dot load"></i>Venter på GPS</span
+        >
+        <span class="dclock" id="dClock"></span>
+        <button class="dbtn" id="dMute" aria-pressed="false">Lyd på</button>
+        <button class="dbtn dexit" id="dExit">Avslutt</button>
+      </div>
+      <div class="dmain">
+        <div class="dleft">
+          <div class="dspeed">
+            <div class="dlimit" id="dLimit" hidden></div>
+            <div class="dnum"><b id="dSpeed">–</b><small>km/t</small></div>
+          </div>
+          <div class="dnext" id="dNext">
+            <div class="dclear">
+              Ingen kjente kontroller eller farer foran deg
+            </div>
+          </div>
+          <div class="dlist" id="dList"></div>
+        </div>
+        <div class="dmapwrap"><div id="dMap"></div></div>
+      </div>
+      <div class="dbtm">
+        <button class="dbig" id="dTipSpeed">Meld fartskontroll her</button>
+        <button class="dbig alt" id="dTipOther">Meld annen kontroll</button>
+      </div>
     </div>
-  </section>
 
-  <section class="panel" id="p-politi">
-    <div class="sec"><h2>Politiloggen</h2><span class="t" id="polTime"></span></div>
-    <div class="chips" id="polChips"></div>
-    <div id="polList"></div>
-  </section>
+    <nav id="tabs">
+      <button class="on" data-p="kart">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z" />
+          <path d="M9 4v14M15 6v14" /></svg
+        >Kart
+      </button>
+      <button data-p="politi">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z" /></svg
+        >Politi<span class="cnt" id="cPol" hidden></span>
+      </button>
+      <button data-p="vei">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path
+            d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+          />
+          <path d="M12 9v4M12 17h.01" /></svg
+        >Vei<span class="cnt" id="cVei" hidden></span>
+      </button>
+      <button data-p="kamera">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M23 7l-7 5 7 5z" />
+          <rect x="1" y="5" width="15" height="14" rx="2" /></svg
+        >Kamera
+      </button>
+      <button data-p="kontroll">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 3" /></svg
+        >Kontroll<span class="cnt" id="cKtrl" hidden></span>
+      </button>
+    </nav>
 
-  <section class="panel" id="p-vei">
-    <div class="sec"><h2>Trafikkmeldinger</h2><span class="t" id="veiTime"></span></div>
-    <div id="passList"></div>
-    <div class="chips" id="veiChips"></div>
-    <div id="veiList"></div>
-  </section>
-
-  <section class="panel" id="p-kamera">
-    <div class="sec"><h2>Webkamera</h2><span class="t" id="camTime"></span></div>
-    <input type="search" id="camSearch" placeholder="Søk: E6, Ring 3, Lysaker …" aria-label="Søk i kamera">
-    <div class="chips" id="camChips"><button class="chip on" data-c="alle">Alle kamera</button><button class="chip" data-c="live">Bare live video</button></div>
-    <div class="grid" id="camList"></div>
-    <div style="height:10px"></div>
-    <button class="more" id="camMore">Vis flere kamera</button>
-  </section>
-
-  <section class="panel" id="p-kontroll">
-    <div class="sec"><h2>Kontroller nær deg</h2></div>
-    <div class="warn">Politiet og Vegvesenet publiserer <b>ikke</b> når og hvor de har mobile kontroller. Her ser du det som faktisk finnes: politimeldinger som nevner kontroller, faste fotobokser (ATK), streknings-ATK, Vegvesenets kontrollplasser – og kontroller du selv har meldt.</div>
-    <div id="ktrlList"></div>
-  </section>
-</main>
-
-<div class="drive" id="drive" hidden>
-  <div class="dtop">
-    <span class="dstat" id="dGps"><i class="dot load"></i>Venter på GPS</span>
-    <span class="dclock" id="dClock"></span>
-    <button class="dbtn" id="dMute" aria-pressed="false">Lyd på</button>
-    <button class="dbtn dexit" id="dExit">Avslutt</button>
-  </div>
-  <div class="dmain">
-    <div class="dleft">
-      <div class="dspeed"><div class="dlimit" id="dLimit" hidden></div><div class="dnum"><b id="dSpeed">–</b><small>km/t</small></div></div>
-      <div class="dnext" id="dNext"><div class="dclear">Ingen kjente kontroller eller farer foran deg</div></div>
-      <div class="dlist" id="dList"></div>
+    <div class="modal" id="camModal" role="dialog" aria-label="Kamera">
+      <div class="camwrap">
+        <span class="livebadge" id="camLive" hidden>LIVE</span
+        ><img id="camBig" alt="" /><video
+          id="camVid"
+          playsinline
+          muted
+          autoplay
+          controls
+          hidden
+        ></video>
+      </div>
+      <p id="camBigCap" style="text-align: center; max-width: 600px"></p>
+      <button class="ghost" id="camClose">Lukk</button>
     </div>
-    <div class="dmapwrap"><div id="dMap"></div></div>
-  </div>
-  <div class="dbtm">
-    <button class="dbig" id="dTipSpeed">Meld fartskontroll her</button>
-    <button class="dbig alt" id="dTipOther">Meld annen kontroll</button>
-  </div>
-</div>
 
-<nav id="tabs">
-  <button class="on" data-p="kart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z"/><path d="M9 4v14M15 6v14"/></svg>Kart</button>
-  <button data-p="politi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/></svg>Politi<span class="cnt" id="cPol" hidden></span></button>
-  <button data-p="vei"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>Vei<span class="cnt" id="cVei" hidden></span></button>
-  <button data-p="kamera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>Kamera</button>
-  <button data-p="kontroll"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>Kontroll<span class="cnt" id="cKtrl" hidden></span></button>
-</nav>
+    <div class="modal" id="tipModal" role="dialog" aria-label="Meld kontroll">
+      <div class="box">
+        <h3>Meld kontroll</h3>
+        <p class="note">
+          Plasseres der det gule krysset står på kartet (eller din
+          GPS-posisjon). Lagres bare på denne enheten og forsvinner etter 4
+          timer.
+        </p>
+        <div class="opts" id="tipOpts"></div>
+        <div class="row2">
+          <button class="ghost" id="tipCancel">Avbryt</button
+          ><button class="primary" id="tipSave">Lagre</button>
+        </div>
+      </div>
+    </div>
 
-<div class="modal" id="camModal" role="dialog" aria-label="Kamera">
-  <div class="camwrap"><span class="livebadge" id="camLive" hidden>LIVE</span><img id="camBig" alt=""><video id="camVid" playsinline muted autoplay controls hidden></video></div>
-  <p id="camBigCap" style="text-align:center;max-width:600px"></p>
-  <button class="ghost" id="camClose">Lukk</button>
-</div>
+    <div class="modal" id="layerModal" role="dialog" aria-label="Kartlag">
+      <div class="box lay">
+        <h3>Kartlag</h3>
+        <div id="layerList"></div>
+        <h4>Bakgrunnskart</h4>
+        <div id="baseList"></div>
+        <p class="note" style="margin-top: 10px">
+          Trykk «3D» på kartet for fjell i 3D. Vri og vipp kartet med to fingre.
+        </p>
+        <div class="row2">
+          <button class="primary" id="layerClose">Ferdig</button>
+        </div>
+      </div>
+    </div>
 
-<div class="modal" id="tipModal" role="dialog" aria-label="Meld kontroll">
-  <div class="box">
-    <h3>Meld kontroll</h3>
-    <p class="note">Plasseres der det gule krysset står på kartet (eller din GPS-posisjon). Lagres bare på denne enheten og forsvinner etter 4 timer.</p>
-    <div class="opts" id="tipOpts"></div>
-    <div class="row2"><button class="ghost" id="tipCancel">Avbryt</button><button class="primary" id="tipSave">Lagre</button></div>
-  </div>
-</div>
+    <div class="modal" id="setModal" role="dialog" aria-label="Innstillinger">
+      <div class="box set">
+        <h3>Innstillinger</h3>
+        <label
+          >Vis og varsle kontroller <input type="checkbox" id="sControls"
+        /></label>
+        <label
+          >Følg GPS automatisk <input type="checkbox" id="sFollow"
+        /></label>
+        <label
+          >Vis planlagte veimeldinger (ikke bare aktive nå)
+          <input type="checkbox" id="sPlanned"
+        /></label>
+        <label
+          >Vis alle kamera på kartet
+          <input type="checkbox" id="sCamMap" checked
+        /></label>
+        <label
+          >Bruk proxy hvis en kilde blokkeres
+          <input type="checkbox" id="sProxy" checked
+        /></label>
+        <p class="note">
+          Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera,
+          fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live
+          (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar
+          (RainViewer), fly (<a
+            href="https://adsb.fi"
+            target="_blank"
+            rel="noopener"
+            >adsb.fi</a
+          >, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0),
+          terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre
+          GL.
+        </p>
+        <p class="note">
+          Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder
+          hvert 30. sekund. Kamera merket LIVE viser direkte video fra Statens
+          vegvesen.
+        </p>
+        <div class="row2">
+          <button class="primary" id="setClose">Ferdig</button>
+        </div>
+      </div>
+    </div>
 
-<div class="modal" id="layerModal" role="dialog" aria-label="Kartlag">
-  <div class="box lay">
-    <h3>Kartlag</h3>
-    <div id="layerList"></div>
-    <h4>Bakgrunnskart</h4>
-    <div id="baseList"></div>
-    <p class="note" style="margin-top:10px">Trykk «3D» på kartet for fjell i 3D. Vri og vipp kartet med to fingre.</p>
-    <div class="row2"><button class="primary" id="layerClose">Ferdig</button></div>
-  </div>
-</div>
-
-<div class="modal" id="setModal" role="dialog" aria-label="Innstillinger">
-  <div class="box set">
-    <h3>Innstillinger</h3>
-    <label>Følg GPS automatisk <input type="checkbox" id="sFollow"></label>
-    <label>Vis planlagte veimeldinger (ikke bare aktive nå) <input type="checkbox" id="sPlanned"></label>
-    <label>Vis alle kamera på kartet <input type="checkbox" id="sCamMap" checked></label>
-    <label>Bruk proxy hvis en kilde blokkeres <input type="checkbox" id="sProxy" checked></label>
-    <p class="note">Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera, fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar (RainViewer), fly (<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0), terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre GL.</p>
-    <p class="note">Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder hvert 30. sekund. Kamera merket LIVE viser direkte video fra Statens vegvesen.</p>
-    <div class="row2"><button class="primary" id="setClose">Ferdig</button></div>
-  </div>
-</div>
-
-<script src="lib/maplibre-gl.js"></script>
-<script>
-{
-/* ---------- konstanter ---------- */
-const REGIONS=[
- ["Oslo",59.9139,10.7522,201],["Lillestrøm",59.9560,11.0500,202],["Drammen",59.7439,10.2045,204],
- ["Tønsberg",59.2676,10.4076,204],["Hamar",60.7945,11.0680,203],["Kristiansand",58.1467,7.9956,205],
- ["Stavanger",58.9700,5.7331,206],["Bergen",60.3913,5.3221,207],["Ålesund",62.4722,6.1495,208],
- ["Trondheim",63.4305,10.3951,209],["Bodø",67.2804,14.4049,210],["Tromsø",69.6492,18.9553,211],["Alta",69.9689,23.2716,212]];
-const DISTRICTS=[[0,"Alle distrikter"],[201,"Oslo"],[202,"Øst"],[203,"Innlandet"],[204,"Sør-Øst"],[205,"Agder"],
- [206,"Sør-Vest"],[207,"Vest"],[208,"Møre og Romsdal"],[209,"Trøndelag"],[210,"Nordland"],[211,"Troms"],[212,"Finnmark"]];
-const POL_CATS=["Alle","Kontroller","Trafikk","Ulykke","Brann","Ro og orden","Voldshendelse","Tyveri","Innbrudd","Savnet","Redning","Vær","Dyr","Sjø","Skadeverk","Arrangement","Andre hendelser"];
-const CTRL_RE=/kontroll|laser|fartsmål|fart(s)?overtred|promille|ruspåvirk|ruskjøring|utrykningspolit|\bUP\b|tungbil|beslag(lagt)? førerkort|førerkortbeslag|forenklet forelegg/i;
-const SIT_LABEL={Accident:"Ulykke",MaintenanceWorks:"Vegarbeid",ConstructionWorks:"Anleggsarbeid",RoadOrCarriagewayOrLaneManagement:"Stengt/feltregulering",
- GeneralNetworkManagement:"Trafikkregulering",ReroutingManagement:"Omkjøring",AbnormalTraffic:"Kø/trafikk",VehicleObstruction:"Kjøretøy i vegen",
- PoorEnvironmentConditions:"Dårlig vær/sikt",WeatherRelatedRoadConditions:"Føreforhold",NonWeatherRelatedRoadConditions:"Vegforhold",
- EnvironmentalObstruction:"Hindring (ras/tre/dyr)",GeneralObstruction:"Hindring",AnimalPresenceObstruction:"Dyr i vegen",
- InfrastructureDamageObstruction:"Skade på veg",SpeedManagement:"Fartsregulering",WinterDrivingManagement:"Vinterregulering",
- PublicEvent:"Arrangement",DisturbanceActivity:"Forstyrrelse",RoadsideAssistance:"Bilberging",Conditions:"Forhold",GeneralInstructionOrMessageToRoadUsers:"Melding til trafikanter"};
-const SEV={highest:[5,"Svært høy","#e8251a"],high:[4,"Høy","#ff6a3d"],medium:[3,"Middels","#ffb020"],low:[2,"Lav","#d9c56a"],lowest:[1,"Svært lav","#8d99a5"],unknown:[0,"Ukjent","#8d99a5"]};
-const VEI_CATS=["Alle","Ulykke","Stengt","Vegarbeid","Kø","Føre/vær","Høy alvorlighet"];
-const TIP_TYPES=["Fartskontroll (laser/radar)","Promille-/ruskontroll","Kjøretøykontroll (Vegvesenet)","Tungbilkontroll","Annet / ukjent kontroll"];
-const WFS="https://ogckart-sn1.atlas.vegvesen.no/wfs?service=wfs&version=2.0.0&request=GetFeature&outputFormat=application/json&srsName=EPSG:4326";
-const URL_SIT=WFS+"&typeNames=datex_3_1:SituationSimple_v2&propertyName=SITUATION_ID,RECORD_ID,SITUATION_TYPE,SECONDARY_TYPES,DESCRIPTION,LOCATION_DESCRIPTION,ROAD_NUMBER,SEVERITY,START_TIME,END_TIME,COORDINATES_FOR_DISPLAY_LATITUDE,COORDINATES_FOR_DISPLAY_LONGITUDE,LAST_UPDATE_TIME,IMPACT_NUMBER_OF_LANES";
-const URL_CAM=WFS+"&typeNames=datex_3_1:CctvSimple_v2&propertyName=CAMERA_ID,DESCRIPTION,ORIENTATION_DESCRIPTION,STILL_IMAGE_URL,ROAD_NUMBER,STATUS_STILL_IMAGE_AVAILABILITY,VIDEO_SERVICE_LEVEL,VIDEO_ENCODING_STANDARD,LAST_UPDATE_TIME,GEOM";
-const POL_API="https://api.politiloggen.politiet.no";
-const NVDB="https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/";
-const PROXIES=[u=>u,u=>"https://corsproxy.io/?url="+encodeURIComponent(u),u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)];
-
-/* ---------- hjelpere ---------- */
-const $=id=>document.getElementById(id);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const store={get(k,d){try{const v=localStorage.getItem("vkl_"+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
- set(k,v){try{localStorage.setItem("vkl_"+k,JSON.stringify(v))}catch(e){}}};
-const toRad=d=>d*Math.PI/180;
-function dist(a,b,c,d){const R=6371,x=toRad(c-a),y=toRad(d-b),h=Math.sin(x/2)**2+Math.cos(toRad(a))*Math.cos(toRad(c))*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
-const km=d=>d==null?"":d<1?Math.round(d*1000)+" m":(d<10?d.toFixed(1).replace(".",","):Math.round(d))+" km";
-function ago(t){const d=new Date(t);if(isNaN(d))return"";const m=Math.round((Date.now()-d)/60000);
- if(m<1)return"nå";if(m<60)return m+" min siden";const h=Math.floor(m/60);if(h<24)return h+" t "+(m%60)+" min siden";
- return d.toLocaleString("no-NO",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}
-const clock=t=>new Date(t).toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"});
-const fmtDate=t=>t?new Date(t).toLocaleString("no-NO",{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}):"";
-const road=r=>{if(!r)return"";const k=r[0];const txt=k==="E"?r:k==="R"?"Rv "+r.slice(1):k==="F"?"Fv "+r.slice(1):r;return`<span class="road ${k==="E"?"E":k==="R"?"R":""}">${esc(txt)}</span>`};
-
-const hostPref={};
-/* I iPhone-appen (Capacitor) hentes data direkte fra telefonen: ingen CORS-sperrer og ingen mellomledd */
-const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
-async function jfetch(url,opt={}){
-  const H=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;
-  if(!H)return fetch(url,opt);
-  const r=await H.request({url,method:opt.method||"GET",headers:Object.assign({"User-Agent":"VeikontrollLive/1.0 github.com/ilievskism"},opt.headers||{}),
-    data:opt.body?JSON.parse(opt.body):undefined,responseType:"json",connectTimeout:15000,readTimeout:20000});
-  return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>typeof r.data==="string"?JSON.parse(r.data):r.data}}
-async function getJSON(url,ms=25000){
-  const host=new URL(url).host;
-  if(/politiloggen|ogckart/.test(host))url+=(url.includes("?")?"&":"?")+"_t="+Date.now();
-  const order=store.get("proxy",true)&&!NATIVE?[0,1,2]:[0];
-  if(hostPref[host]!=null){order.splice(order.indexOf(hostPref[host]),1);order.unshift(hostPref[host])}
-  let last;
-  for(const i of order){
-    const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),ms);
-    try{const r=await jfetch(PROXIES[i](url),{signal:ctl.signal,headers:{Accept:"application/json"}});
-      if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();hostPref[host]=i;return j}
-    catch(e){last=e}finally{clearTimeout(tm)}
-  }
-  throw last||new Error("Ukjent feil");
-}
-
-/* ---------- tilstand ---------- */
-const S={center:null,gps:null,radius:+store.get("radius",50),district:+store.get("district",201),region:store.get("region","Oslo"),
- pol:[],sit:[],cam:[],atk:[],satk:[],kp:[],tips:store.get("tips",[]).filter(t=>Date.now()-t.t<4*3600e3),
- polCat:"Alle",veiCat:"Alle",camShow:24,status:{},planned:store.get("planned",false),camMap:store.get("cammap",true),follow:store.get("follow",false)};
-{const r=REGIONS.find(r=>r[0]===S.region)||REGIONS[0];S.center=[r[1],r[2]]}
-const geoCache=store.get("geo",{});
-
-function setStatus(k,st,label,t){S.status[k]={st,label,t:t||Date.now()};
-  $("status").innerHTML=Object.entries(S.status).map(([k,v])=>`<span><i class="dot ${v.st}"></i>${esc(v.label)}${v.st==="ok"?" "+clock(v.t):v.st==="err"?" – feil":" …"}</span>`).join("")}
-
-/* ---------- kart (MapLibre GL: 2D/3D, Kartverket, terreng) ---------- */
-const KV=layer=>"https://cache.kartverket.no/v1/service?layer="+layer+"&style=default&tilematrixset=webmercator&Service=WMTS&Request=GetTile&Version=1.0.0&Format=image%2Fpng&TileMatrix={z}&TileCol={x}&TileRow={y}";
-const KVA='© <a href="https://www.kartverket.no/">Kartverket</a>';
-const BASES={"Mørkt kart (Kartverket)":"b-dark","Lyst kart (Kartverket)":"b-light","Farger (Kartverket)":"b-color","OpenStreetMap":"b-osm"};
-let baseName=store.get("base","Mørkt kart (Kartverket)");if(!BASES[baseName])baseName="Mørkt kart (Kartverket)";
-function mapStyle(base){return{version:8,glyphs:"https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
- sources:{kv:{type:"raster",tiles:[KV("topograatone")],tileSize:256,maxzoom:18,attribution:KVA},
-  kvc:{type:"raster",tiles:[KV("topo")],tileSize:256,maxzoom:18,attribution:KVA},
-  osm:{type:"raster",tiles:["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],tileSize:256,maxzoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'},
-  dem:{type:"raster-dem",url:"https://tiles.mapterhorn.com/tilejson.json",encoding:"terrarium",tileSize:512,attribution:'Terreng © <a href="https://mapterhorn.com/attribution">Mapterhorn</a> (Kartverket, Copernicus)'},
-  dem2:{type:"raster-dem",url:"https://tiles.mapterhorn.com/tilejson.json",encoding:"terrarium",tileSize:512}},
- layers:[{id:"bg",type:"background",paint:{"background-color":"#0c0f12"}},
-  {id:"b-dark",type:"raster",source:"kv",layout:{visibility:base==="b-dark"?"visible":"none"},paint:{"raster-brightness-min":.92,"raster-brightness-max":.06,"raster-hue-rotate":180,"raster-contrast":-.05}},
-  {id:"b-light",type:"raster",source:"kv",layout:{visibility:base==="b-light"?"visible":"none"}},
-  {id:"b-color",type:"raster",source:"kvc",layout:{visibility:base==="b-color"?"visible":"none"}},
-  {id:"b-osm",type:"raster",source:"osm",layout:{visibility:base==="b-osm"?"visible":"none"}},
-  {id:"hill",type:"hillshade",source:"dem2",layout:{visibility:"none"},paint:{"hillshade-exaggeration":.35,"hillshade-shadow-color":"#000","hillshade-highlight-color":"#fff"}}]}}
-const map=new maplibregl.Map({container:"map",style:mapStyle(BASES[baseName]),center:[S.center[1],S.center[0]],zoom:10,maxPitch:75,attributionControl:{compact:true}});
-map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),"bottom-left");
-map.addControl(new maplibregl.ScaleControl({unit:"metric"}),"bottom-left");
-map.touchZoomRotate.enableRotation();
-const ll=(lat,lon)=>[lon,lat];
-const setView=(p,z,m)=>(m||map).jumpTo({center:ll(p[0],p[1]),zoom:z});
-function setBase(name){if(!BASES[name])return;baseName=name;store.set("base",name);
-  for(const id of Object.values(BASES))if(map.getLayer(id))map.setLayoutProperty(id,"visibility",id===BASES[name]?"visible":"none")}
-/* reserve: hvis Kartverket ikke svarer, bytt automatisk til OpenStreetMap */
-{let bad=0,ok=0;map.on("sourcedata",e=>{if(e.sourceId==="kv"&&e.tile)ok++});
- map.on("error",e=>{if(e.sourceId==="kv"&&!ok&&++bad>=6&&baseName!=="OpenStreetMap"){setBase("OpenStreetMap");alertBox("Kartverket svarte ikke – bytter til OpenStreetMap.")}})}
-
-/* Punkt- og linjegrupper (erstatter Leaflet-lagene). Hver gruppe er én GeoJSON-kilde. */
-class Grp{
-  constructor(m,id,before){this.m=m;this.id=id;this.f=[];this.pop=[];this.vis=true;this.before=before;}
-  clearLayers(){this.f=[];this.pop=[];return this}
-  pt(lat,lon,o,h){if(lat==null||lon==null||isNaN(lat)||isNaN(lon))return this;o=o||{};const i=this.pop.length;this.pop.push(h);
-    this.f.push({type:"Feature",geometry:{type:"Point",coordinates:[+lon,+lat]},properties:{i,r:o.radius||6,c:o.color||"#fff",w:o.weight??1.5,f:o.fillColor||"#3d8bff",o:o.fillOpacity??1}});return this}
-  line(pts,o,h){o=o||{};const i=this.pop.length;this.pop.push(h);
-    this.f.push({type:"Feature",geometry:{type:"LineString",coordinates:pts.map(p=>[p[1],p[0]])},properties:{i,c:o.color||"#fff",w:o.weight||3,op:o.opacity??1,d:o.dash?1:0}});return this}
-  poly(rings,o,h){o=o||{};const i=this.pop.length;this.pop.push(h);
-    this.f.push({type:"Feature",geometry:{type:"Polygon",coordinates:rings},properties:{i,c:o.color||"#fff",fo:o.fillOpacity??.2}});return this}
-  init(){const m=this.m,id=this.id;if(m.getSource(id))return;
-    m.addSource(id,{type:"geojson",data:{type:"FeatureCollection",features:this.f}});
-    m.addLayer({id:id+"-p",type:"fill",source:id,filter:["==",["geometry-type"],"Polygon"],paint:{"fill-color":["get","c"],"fill-opacity":["get","fo"]}},this.before);
-    m.addLayer({id:id+"-po",type:"line",source:id,filter:["==",["geometry-type"],"Polygon"],paint:{"line-color":["get","c"],"line-width":1.5,"line-opacity":.8}},this.before);
-    m.addLayer({id:id+"-l",type:"line",source:id,filter:["==",["geometry-type"],"LineString"],layout:{"line-cap":"round","line-join":"round"},
-      paint:{"line-color":["get","c"],"line-width":["get","w"],"line-opacity":["get","op"]}},this.before);
-    m.addLayer({id:id+"-c",type:"circle",source:id,filter:["==",["geometry-type"],"Point"],
-      paint:{"circle-radius":["get","r"],"circle-color":["get","f"],"circle-opacity":["get","o"],"circle-stroke-color":["get","c"],"circle-stroke-width":["get","w"],"circle-pitch-alignment":"viewport"}},this.before);
-    this.setVisible(this.vis)}
-  handle(f,lngLat){const h=this.pop[f.properties.i];if(h!=null)openPopup(this.m,lngLat,typeof h==="function"?h():h)}
-  flush(){const s=this.m.getSource(this.id);if(s)s.setData({type:"FeatureCollection",features:this.f});return this}
-  setVisible(v){this.vis=v;for(const l of ["-p","-po","-l","-c"])if(this.m.getLayer(this.id+l))this.m.setLayoutProperty(this.id+l,"visibility",v?"visible":"none")}
-}
-function openPopup(m,lngLat,html){const p=new maplibregl.Popup({maxWidth:"280px",closeButton:true}).setLngLat(lngLat).setHTML(html).addTo(m);
-  const a=p.getElement().querySelector("[data-cam]");if(a)a.onclick=ev=>{ev.preventDefault();showCam(a.dataset.cam)};return p}
-const G={};
-for(const k of ["alert","pass","bom","ring","vei","cam","atk","kp","pol","tip","me"])G[k]=new Grp(map,"g-"+k);
-const mapReady=new Promise(r=>map.on("load",r));
-mapReady.then(()=>{for(const k in G){G[k].init();G[k].flush()}addVehicleLayers();applyLayerPrefs();if(store.get("3d",false))set3D(true,true)});
-let radiusCircle=null;
-function circleRing(c,km){const pts=[];for(let i=0;i<=72;i++){const a=i/72*2*Math.PI;pts.push([c[0]+km/111.32*Math.cos(a),c[1]+km/(111.32*Math.cos(toRad(c[0])))*Math.sin(a)])}return pts}
-function drawCenter(){
-  G.ring.clearLayers();radiusCircle=null;
-  if(S.radius>0){radiusCircle=circleRing(S.center,S.radius);G.ring.line(radiusCircle,{color:"#2fd4e0",weight:1.2,opacity:.55})}
-  G.ring.flush();
-  G.me.clearLayers();if(S.gps)G.me.pt(S.gps[0],S.gps[1],{radius:8,color:"#fff",weight:3,fillColor:"#3d8bff"},"Du er her");G.me.flush()}
-function fitRadius(){if(!radiusCircle)return;let s=90,n=-90,w=180,e=-180;for(const p of radiusCircle){s=Math.min(s,p[0]);n=Math.max(n,p[0]);w=Math.min(w,p[1]);e=Math.max(e,p[1])}
-  map.fitBounds([[w,s],[e,n]],{padding:20,duration:0})}
-/* 3D-terreng */
-function set3D(on,quiet){store.set("3d",on);$("btn3d").classList.toggle("on",on);$("btn3d").setAttribute("aria-pressed",String(on));
-  try{if(on){map.setTerrain({source:"dem",exaggeration:1.5});map.setLayoutProperty("hill","visibility","visible");if(!quiet||map.getPitch()<20)map.easeTo({pitch:62,duration:quiet?0:900})}
-  else{map.setTerrain(null);map.setLayoutProperty("hill","visibility","none");map.easeTo({pitch:0,bearing:0,duration:quiet?0:700})}}catch(e){}}
-const inRange=(lat,lon)=>S.radius===0||dist(S.center[0],S.center[1],lat,lon)<=S.radius;
-const dC=(lat,lon)=>dist(S.center[0],S.center[1],lat,lon);
-
-/* ---------- kontroller oppe ---------- */
-$("region").innerHTML=REGIONS.map(r=>`<option${r[0]===S.region?" selected":""}>${esc(r[0])}</option>`).join("")+`<option value="__gps">Min GPS</option>`;
-$("district").innerHTML=DISTRICTS.map(d=>`<option value="${d[0]}"${d[0]===S.district?" selected":""}>Politi: ${esc(d[1])}</option>`).join("");
-$("radius").value=String(S.radius);
-$("region").onchange=e=>{const v=e.target.value;if(v==="__gps"){startGps(true);return}
-  const r=REGIONS.find(r=>r[0]===v);S.region=v;store.set("region",v);S.center=[r[1],r[2]];S.district=r[3];$("district").value=String(r[3]);store.set("district",r[3]);
-  setView(S.center,S.radius>100?8:S.radius>25?10:11);drawCenter();loadPol();renderAll()};
-$("radius").onchange=e=>{S.radius=+e.target.value;store.set("radius",S.radius);drawCenter();renderAll();
-  if(S.radius>0)fitRadius();else setView([64.5,13],4)};
-$("district").onchange=e=>{S.district=+e.target.value;store.set("district",S.district);loadPol()};
-
-let watchId=null;
-function startGps(jump){
-  if(!navigator.geolocation){alertBox("Nettleseren gir ikke tilgang til posisjon.");return}
-  $("gps").classList.add("on");
-  const ok=p=>{const first=!S.gps;S.gps=[p.coords.latitude,p.coords.longitude];S.center=S.gps.slice();
-    if(typeof driveGps==="function")driveGps(p);
-    const near=REGIONS.slice().sort((a,b)=>dC(a[1],a[2])-dC(b[1],b[2]))[0];
-    if(first){S.district=near[3];$("district").value=String(near[3]);$("region").value="__gps";loadPol()}
-    if(first||jump)setView(S.center,13);jump=false;drawCenter();
-    /* tegn listene på nytt bare når du har flyttet deg litt, så mobilen ikke blir treg */
-    const lr=startGps.last;if(!lr||first||dist(lr[0],lr[1],S.gps[0],S.gps[1])>0.4||Date.now()-lr[2]>30000){startGps.last=[S.gps[0],S.gps[1],Date.now()];renderAll()}};
-  const bad=e=>{$("gps").classList.remove("on");alertBox("Fikk ikke posisjon: "+e.message+". Velg område i lista i stedet.")};
-  if(watchId!=null)navigator.geolocation.clearWatch(watchId);
-  watchId=navigator.geolocation.watchPosition(ok,bad,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
-}
-$("gps").onclick=()=>startGps(true);
-$("recenter").onclick=()=>map.easeTo({center:ll((S.gps||S.center)[0],(S.gps||S.center)[1]),zoom:Math.max(map.getZoom(),12)});
-function alertBox(t){const el=$("summary");const p=document.createElement("span");p.className="pill";p.style.borderColor="var(--red)";p.textContent=t;el.prepend(p);setTimeout(()=>p.remove(),7000)}
-
-/* ---------- faner ---------- */
-let tab="kart";
-$("tabs").onclick=e=>{const b=e.target.closest("button");if(!b)return;tab=b.dataset.p;
-  for(const x of $("tabs").children)x.classList.toggle("on",x===b);
-  for(const p of document.querySelectorAll(".panel"))p.classList.toggle("show",p.id==="p-"+tab);
-  if(tab==="kart")setTimeout(()=>map.resize(),50);
-  if(tab==="kamera")renderCams();else stopGridVideos()};
-
-/* ---------- POLITI ---------- */
-$("polChips").innerHTML=POL_CATS.map(c=>`<button class="chip${c===S.polCat?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
-$("polChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.polCat=b.dataset.c;
-  for(const x of $("polChips").children)x.classList.toggle("on",x===b);renderPol()};
-const polText=t=>(t.messages||[]).map(m=>m.text).join(" ");
-const isCtrl=t=>CTRL_RE.test(polText(t));
-/* Politiloggen: prøv direkte først. Blokkerer nettleseren det, brukes en kopi som GitHub henter hvert 5. minutt. */
-const POL_MIRROR="https://raw.githubusercontent.com/ilievskism/veikontroll-live/data/politi.json";
-const normD=s=>String(s||"").toLowerCase().replace(/politidistrikt/g,"").replace(/[\s\-]/g,"");
-function inDistrict(t){if(!S.district)return true;if(t.districtId!=null)return +t.districtId===S.district;
-  const d=DISTRICTS.find(x=>x[0]===S.district);return d?normD(t.district)===normD(d[1]):true}
-let polMode=null; // "direct" eller "mirror"
-async function polDirect(){
-  let u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn"+(S.district?"&DistrictIds="+S.district:"")+"&_t="+Date.now();
-  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
-  try{const r=await jfetch(u,{signal:ctl.signal,headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);
-    const j=await r.json();return{list:j.messageThreads||[],when:Date.now()}}finally{clearTimeout(tm)}}
-async function polMirror(){
-  const r=await fetch(POL_MIRROR+"?_t="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
-  const j=await r.json();return{list:(j.messageThreads||[]).filter(inDistrict),when:new Date(j.updated).getTime()}}
-async function loadPol(){
-  setStatus("pol","load","Politi");
-  const order=polMode==="mirror"?[polMirror,polDirect]:[polDirect,polMirror];
-  let res=null,err=null;
-  for(const fn of order){try{res=await fn();polMode=fn===polMirror?"mirror":"direct";break}catch(e){err=e}}
-  if(!res){setStatus("pol","err","Politi");$("polList").innerHTML=`<div class="card err">Kunne ikke hente Politiloggen (${esc(err&&err.message)}). Prøver igjen om ett minutt.</div>`;return}
-  S.pol=res.list.slice().sort((a,b)=>new Date(b.lastMessageOn)-new Date(a.lastMessageOn));
-  setStatus("pol","ok","Politi",res.when);
-  $("polTime").textContent=(polMode==="mirror"?"Hentet ":"Oppdatert ")+clock(res.when)+(polMode==="mirror"?" (oppdateres ca. hvert 5. min)":"");
-  renderPol();geocodePol()}
-function polFiltered(){return S.pol.filter(t=>S.polCat==="Alle"?true:S.polCat==="Kontroller"?isCtrl(t):t.category===S.polCat)}
-function polCard(t){
-  const hot=isCtrl(t),ms=(t.messages||[]).slice().sort((a,b)=>new Date(a.createdOn)-new Date(b.createdOn));
-  const c=t.category==="Trafikk"?"var(--pol)":t.category==="Ulykke"?"var(--red)":"var(--mut)";
-  const g=geoCache[geoKey(t)];
-  return`<article class="card${hot?" hot":""}"><div class="crow"><span class="tag" style="--c:${c}">${esc(t.category)}</span>
-  ${hot?'<span class="tag" style="--c:var(--red)">Kontroll</span>':""}<b>${esc(t.municipality)}${t.area?", "+esc(t.area):""}</b><span class="t">${esc(ago(t.lastMessageOn))}</span></div>
-  ${ms.map(m=>`<div class="msg"><span class="t">${esc(clock(m.createdOn))}</span>${esc(m.text)}</div>`).join("")}
-  <div class="foot"><span>${esc(t.district)}</span><span>${t.isActive?"Pågår":"Avsluttet"}</span>${g&&g.ok?`<span>ca. ${km(dC(g.lat,g.lon))} unna</span>`:""}</div></article>`}
-function renderPol(){
-  const list=polFiltered();
-  $("polList").innerHTML=list.length?list.map(polCard).join(""):`<div class="empty">Ingen meldinger i denne kategorien siste døgn.</div>`;
-  const n=S.pol.filter(t=>t.isActive).length;const c=$("cPol");c.hidden=!n;c.textContent=n;
-  drawPolMap();renderKtrl();renderSummary()}
-const geoKey=t=>(t.area||"")+"|"+(t.municipality||"");
-let geoBusy=false;
-async function geocodePol(){
-  if(geoBusy)return;geoBusy=true;
-  const todo=S.pol.slice(0,80).filter(t=>t.municipality&&!geoCache[geoKey(t)]);
-  for(const t of todo){
-    const tries=[];if(t.area)tries.push("sok="+encodeURIComponent(t.area)+"&kommunenavn="+encodeURIComponent(t.municipality));
-    tries.push("sok="+encodeURIComponent(t.municipality));
-    let hit=null;
-    for(const q of tries){try{const j=await getJSON("https://ws.geonorge.no/stedsnavn/v1/navn?"+q+"&treffPerSide=1&utkoordsys=4258",12000);
-      const p=j.navn&&j.navn[0]&&j.navn[0].representasjonspunkt;if(p){hit={ok:1,lat:p.nord,lon:p["øst"],approx:q===tries[tries.length-1]&&!!t.area};break}}catch(e){}}
-    geoCache[geoKey(t)]=hit||{ok:0};
-  }
-  store.set("geo",geoCache);geoBusy=false;drawPolMap();renderKtrl();
-}
-function drawPolMap(){
-  G.pol.clearLayers();
-  for(const t of S.pol){const g=geoCache[geoKey(t)];if(!g||!g.ok)continue;const hot=isCtrl(t);
-    const last=(t.messages||[]).slice(-1)[0];
-    G.pol.pt(g.lat,g.lon,{radius:hot?9:7,color:hot?"#e8251a":"#fff",weight:2,fillColor:"#3d8bff",fillOpacity:t.isActive?.95:.4},
-     `<b>${esc(t.category)}: ${esc(t.municipality)}${t.area?", "+esc(t.area):""}</b><br><span style="color:#8d99a5">${esc(ago(t.lastMessageOn))}${g.approx?" · omtrentlig plassering":""}</span><br>${esc(last?last.text:"")}`)}
-  G.pol.flush()
-}
-
-/* ---------- VEI ---------- */
-$("veiChips").innerHTML=VEI_CATS.map(c=>`<button class="chip${c===S.veiCat?" on":""}" data-c="${esc(c)}">${esc(c)}</button>`).join("");
-$("veiChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.veiCat=b.dataset.c;
-  for(const x of $("veiChips").children)x.classList.toggle("on",x===b);renderVei()};
-async function loadSit(){
-  setStatus("vei","load","Vegvesen");
-  try{const j=await getJSON(URL_SIT,40000);const seen=new Set();
-    S.sit=(j.features||[]).map(f=>f.properties).filter(p=>{if(!p||seen.has(p.RECORD_ID))return false;seen.add(p.RECORD_ID);return p.COORDINATES_FOR_DISPLAY_LATITUDE!=null});
-    setStatus("vei","ok","Vegvesen");$("veiTime").textContent="Oppdatert "+clock(Date.now());renderVei()}
-  catch(e){setStatus("vei","err","Vegvesen");$("veiList").innerHTML=`<div class="card err">Kunne ikke hente trafikkmeldinger (${esc(e.message)}).</div>`}
-}
-const isNow=p=>{const n=Date.now(),s=p.START_TIME?new Date(p.START_TIME):null,e=p.END_TIME?new Date(p.END_TIME):null;return(!s||s<=n+3600e3)&&(!e||e>=n)};
-const sitTxt=p=>((p.SITUATION_TYPE||"")+" "+(p.SECONDARY_TYPES||"")+" "+(p.DESCRIPTION||"")).toLowerCase();
-function veiMatch(p){const t=sitTxt(p);switch(S.veiCat){
-  case"Ulykke":return/accident|ulykke|kollisjon/.test(t);case"Stengt":return/stengt|closed|roadclosed/.test(t);
-  case"Vegarbeid":return/maintenance|construction|roadworks|vegarbeid|asfalt/.test(t);case"Kø":return/abnormaltraffic|queue|kø|stationary|slow/.test(t);
-  case"Føre/vær":return/weather|condition|glatt|snø|is|vind|kolonne|sikt|ice|snow/.test(t);case"Høy alvorlighet":return(SEV[p.SEVERITY]||SEV.unknown)[0]>=4;default:return true}}
-function veiList(){return S.sit.filter(p=>(S.planned||isNow(p))&&inRange(p.COORDINATES_FOR_DISPLAY_LATITUDE,p.COORDINATES_FOR_DISPLAY_LONGITUDE))
-  .map(p=>({p,d:dC(p.COORDINATES_FOR_DISPLAY_LATITUDE,p.COORDINATES_FOR_DISPLAY_LONGITUDE)}))}
-function renderVei(){
-  const all=veiList(),list=all.filter(x=>veiMatch(x.p)).sort((a,b)=>((SEV[b.p.SEVERITY]||SEV.unknown)[0]-(SEV[a.p.SEVERITY]||SEV.unknown)[0])||a.d-b.d);
-  $("veiList").innerHTML=list.length?list.slice(0,150).map(({p,d})=>{const s=SEV[p.SEVERITY]||SEV.unknown;
-    return`<article class="card${s[0]>=4?" hot":""}"><div class="crow"><span class="tag" style="--c:${s[2]}">${esc(SIT_LABEL[p.SITUATION_TYPE]||p.SITUATION_TYPE||"Melding")}</span>${road(p.ROAD_NUMBER)}<b>${esc(p.LOCATION_DESCRIPTION)}</b></div>
-    <div class="msg">${esc(p.DESCRIPTION)}</div>
-    <div class="foot"><span>${km(d)} unna</span><span>Alvorlighet: ${esc(s[1])}</span>${p.START_TIME?`<span>Fra ${esc(fmtDate(p.START_TIME))}</span>`:""}${p.END_TIME?`<span>Til ${esc(fmtDate(p.END_TIME))}</span>`:""}</div></article>`}).join("")
-    :`<div class="empty">Ingen ${S.veiCat==="Alle"?"":esc(S.veiCat.toLowerCase())+"-"}meldinger innenfor ${S.radius?S.radius+" km":"landet"}.</div>`;
-  const c=$("cVei"),n=all.filter(x=>/accident|closed|stengt/.test(sitTxt(x.p))).length;c.hidden=!n;c.textContent=n;
-  G.vei.clearLayers();
-  for(const{p}of all){const s=SEV[p.SEVERITY]||SEV.unknown;
-    G.vei.pt(p.COORDINATES_FOR_DISPLAY_LATITUDE,p.COORDINATES_FOR_DISPLAY_LONGITUDE,{radius:s[0]>=4?8:6,color:"#111",weight:1.5,fillColor:s[2],fillOpacity:.95},
-     `<b>${esc(SIT_LABEL[p.SITUATION_TYPE]||p.SITUATION_TYPE)}</b> ${road(p.ROAD_NUMBER)}<br>${esc(p.LOCATION_DESCRIPTION)}<br><br>${esc(p.DESCRIPTION)}`)}
-  G.vei.flush();if(typeof drawPasses==="function")drawPasses();renderSummary()}
-
-/* ---------- KAMERA ---------- */
-const bucket=()=>Math.floor(Date.now()/30000);
-const camSrc=c=>c.url+(c.url.includes("?")?"&":"?")+"t="+bucket();
-async function loadCam(){
-  setStatus("cam","load","Kamera");
-  try{const j=await getJSON(URL_CAM,40000);
-    S.cam=(j.features||[]).filter(f=>f.geometry&&f.properties&&f.properties.STILL_IMAGE_URL).map(f=>({id:f.properties.CAMERA_ID,name:f.properties.DESCRIPTION||"Kamera",
-      dir:f.properties.ORIENTATION_DESCRIPTION||"",url:f.properties.STILL_IMAGE_URL,road:f.properties.ROAD_NUMBER||"",
-      ok:f.properties.STATUS_STILL_IMAGE_AVAILABILITY!=="noVideoOrImagesAvailable",lat:f.geometry.coordinates[1],lon:f.geometry.coordinates[0],
-      live:+f.properties.VIDEO_SERVICE_LEVEL===1&&/hls/i.test(f.properties.VIDEO_ENCODING_STANDARD||"")}));
-    for(const c of S.cam)if(c.live)c.video="https://kamera.vegvesen.no/public/"+encodeURIComponent(c.id)+"/manifest.m3u8";
-    $("camChips").children[1].textContent="Bare live video ("+S.cam.filter(c=>c.live).length+")";
-    setStatus("cam","ok","Kamera");$("camTime").textContent=S.cam.length+" kamera · "+S.cam.filter(c=>c.live).length+" med live video";drawCamMap();if(tab==="kamera")renderCams()}
-  catch(e){setStatus("cam","err","Kamera");$("camList").innerHTML=`<div class="card err">Kunne ikke hente kameraliste (${esc(e.message)}).</div>`}
-}
-function camsSorted(){const q=$("camSearch").value.trim().toLowerCase();
-  return S.cam.filter(c=>!S.camLive||c.live).filter(c=>!q||(c.name+" "+c.dir+" "+c.road+" "+c.road.replace(/^R/,"rv ").replace(/^F/,"fv ")).toLowerCase().includes(q))
-   .map(c=>({c,d:dC(c.lat,c.lon)})).sort((a,b)=>a.d-b.d)}
-function renderCams(){
-  const list=camsSorted();
-  stopGridVideos();
-  $("camList").innerHTML=list.length?list.slice(0,S.camShow).map(({c,d},i)=>`<button class="cam" data-i="${esc(c.id)}"${c.live?' data-live="1"':""}>
-    <div class="img">${c.live?'<span class="livebadge">LIVE</span>':""}${c.ok?`<img loading="lazy" alt="${esc(c.name)}" src="${esc(camSrc(c))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'Bilde utilgjengelig'}))">`:"Kamera ute av drift"}</div>
-    <div class="cap"><b>${esc(c.name)}</b>${road(c.road)} ${esc(c.dir?"mot "+c.dir:"")} · ${km(d)}</div></button>`).join("")
-    :`<div class="empty">Ingen kamera funnet.</div>`;
-  $("camMore").hidden=list.length<=S.camShow;
-  for(const el of document.querySelectorAll("#camList .cam[data-live]"))camIO.observe(el)}
-$("camSearch").oninput=()=>{S.camShow=24;renderCams()};
-$("camMore").onclick=()=>{S.camShow+=24;renderCams()};
-let openCam=null;
-/* ---- live video (HLS): Safari/iPhone spiller det selv, andre nettlesere bruker hls.js ---- */
-let hlsLoad=null;
-function needHlsJs(){const v=document.createElement("video");return !v.canPlayType("application/vnd.apple.mpegurl")}
-function loadHlsJs(){if(window.Hls)return Promise.resolve();if(hlsLoad)return hlsLoad;
-  hlsLoad=new Promise((ok,bad)=>{const sc=document.createElement("script");sc.src="lib/hls.min.js";sc.onload=ok;sc.onerror=bad;document.head.appendChild(sc)});return hlsLoad}
-async function playStream(v,url,onFail){
-  stopStream(v);v.muted=true;v.playsInline=true;v.setAttribute("playsinline","");v.setAttribute("muted","");
-  let failed=false;const fail=()=>{if(failed)return;failed=true;stopStream(v);onFail&&onFail()};
-  const tm=setTimeout(()=>{if(v.readyState<2)fail()},15000);v._tm=tm;
-  v.onerror=fail;v.onplaying=()=>clearTimeout(tm);
-  try{if(!needHlsJs()){v.src=url;await v.play().catch(()=>{})}
-    else{await loadHlsJs();if(!window.Hls||!Hls.isSupported())return fail();
-      const h=new Hls({lowLatencyMode:true,liveSyncDurationCount:2,maxBufferLength:8});v._hls=h;h.loadSource(url);h.attachMedia(v);
-      h.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{}));
-      h.on(Hls.Events.ERROR,(e,d)=>{if(d.fatal)fail()})}}
-  catch(e){fail()}}
-function stopStream(v){if(!v)return;clearTimeout(v._tm);if(v._hls){try{v._hls.destroy()}catch(e){}v._hls=null}v.onerror=null;v.removeAttribute("src");try{v.load()}catch(e){}}
-/* i lista spilles maks 4 videoer samtidig, bare de du ser på skjermen */
-const gridPlaying=new Set();
-function stopGridVideos(){for(const el of gridPlaying){const v=el.querySelector("video");if(v){stopStream(v);v.remove()}}gridPlaying.clear()}
-const camIO=new IntersectionObserver(es=>{for(const e of es){const el=e.target,c=S.cam.find(x=>x.id===el.dataset.i);if(!c)continue;
-  if(e.isIntersecting&&e.intersectionRatio>=.5&&!gridPlaying.has(el)&&gridPlaying.size<4&&tab==="kamera"&&!openCam&&!el._dead){
-    const v=document.createElement("video");v.setAttribute("aria-hidden","true");el.querySelector(".img").appendChild(v);gridPlaying.add(el);
-    playStream(v,c.video,()=>{v.remove();gridPlaying.delete(el);el._dead=1})}
-  else if(!e.isIntersecting&&gridPlaying.has(el)){const v=el.querySelector("video");if(v){stopStream(v);v.remove()}gridPlaying.delete(el)}}},{threshold:[0,.5]});
-$("camChips").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;S.camLive=b.dataset.c==="live";
-  for(const x of $("camChips").children)x.classList.toggle("on",x===b);S.camShow=24;renderCams()};
-function showCam(id){const c=S.cam.find(x=>x.id===id);if(!c)return;openCam=c;stopGridVideos();
-  const img=$("camBig"),vid=$("camVid");img.src=camSrc(c);img.alt=c.name;img.hidden=false;vid.hidden=true;$("camLive").hidden=true;
-  $("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+(c.live?" · kobler til live video …":" · stillbilde, oppdateres hvert 30. sekund");
-  if(c.live){vid.hidden=false;img.hidden=true;$("camLive").hidden=false;
-    vid.onplaying=null;playStream(vid,c.video,()=>{vid.hidden=true;img.hidden=false;$("camLive").hidden=true;
-      $("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+" · live video svarte ikke, viser stillbilde"});
-    vid.addEventListener("playing",()=>{$("camBigCap").textContent=c.name+(c.dir?" – mot "+c.dir:"")+" · live video"},{once:true})}
-  $("camModal").classList.add("show")}
-$("camList").onclick=e=>{const b=e.target.closest(".cam");if(b)showCam(b.dataset.i)};
-function closeCam(){$("camModal").classList.remove("show");stopStream($("camVid"));openCam=null;if(tab==="kamera")renderCams()}
-$("camClose").onclick=closeCam;
-function drawCamMap(){G.cam.clearLayers();if(S.camMap)
-  for(const c of S.cam)G.cam.pt(c.lat,c.lon,{radius:c.live?6:5,color:c.live?"#e8251a":"#0c0f12",weight:c.live?2:1,fillColor:"#2fd4e0",fillOpacity:c.ok?.9:.3},
-    ()=>`<b>${esc(c.name)}</b> ${road(c.road)}${c.live?' <span class="livebadge" style="position:static">LIVE</span>':""}<br>${esc(c.dir?"Mot "+c.dir:"")}<img src="${esc(camSrc(c))}" alt=""><a href="#" data-cam="${esc(c.id)}">${c.live?"▶ Se live video":"Åpne stort"}</a>`);
-  G.cam.flush()}
-
-/* ---------- ATK / kontrollplasser (NVDB) ---------- */
-function wktPts(w){if(!w)return[];const dim=/\bZ\b/.test(w)?3:2;const n=(w.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);const out=[];
-  for(let i=0;i+1<n.length;i+=dim){const a=n[i],b=n[i+1];out.push(a>50?[a,b]:[b,a])}return out}
-const eg=(o,names)=>{for(const n of names){const e=(o.egenskaper||[]).find(x=>x.navn===n);if(e&&e.verdi!=null)return String(e.verdi)}return""};
-async function nvdbAll(type){let u=NVDB+type+"?inkluder=egenskaper,geometri&srid=4326&antall=1000",out=[];
-  for(let i=0;i<15&&u;i++){const j=await getJSON(u,40000);const o=j.objekter||[];out=out.concat(o);
-    if(o.length<1000||!j.metadata||!j.metadata.neste)break;u=j.metadata.neste.href}return out}
-async function loadNvdb(force){
-  const c=store.get("nvdb",null);
-  if(c&&!force&&Date.now()-c.t<3*86400e3){S.atk=c.atk;S.satk=c.satk;S.kp=c.kp;setStatus("nvdb","ok","ATK");drawNvdb();return}
-  setStatus("nvdb","load","ATK");
-  try{const[a,s,k]=await Promise.all([nvdbAll(162),nvdbAll(823),nvdbAll(44).catch(()=>[])]);
-    S.atk=a.map(o=>{const p=wktPts(o.geometri&&o.geometri.wkt)[0];return p&&{lat:p[0],lon:p[1],name:eg(o,["Navn"])||"ATK-punkt",dir:eg(o,["Kontollretning","Kontrollretning"]),typ:eg(o,["Fartsmåler, type"])}}).filter(Boolean);
-    S.satk=s.map(o=>({name:eg(o,["Navn"])||"Streknings-ATK",pts:wktPts(o.geometri&&o.geometri.wkt)})).filter(x=>x.pts.length>1);
-    S.kp=k.map(o=>{const p=wktPts(o.geometri&&o.geometri.wkt);if(!p.length)return null;const lat=p.reduce((s,x)=>s+x[0],0)/p.length,lon=p.reduce((s,x)=>s+x[1],0)/p.length;
-      return{lat,lon,name:eg(o,["Navn"])||"",typ:eg(o,["Type"])||"Kontrollplass"}}).filter(Boolean);
-    store.set("nvdb",{t:Date.now(),atk:S.atk,satk:S.satk,kp:S.kp});setStatus("nvdb","ok","ATK");drawNvdb()}
-  catch(e){setStatus("nvdb","err","ATK")}
-}
-function drawNvdb(){G.atk.clearLayers();G.kp.clearLayers();
-  for(const s of S.satk)G.atk.line(s.pts,{color:"#ff4d5e",weight:5,opacity:.75},`<b>Streknings-ATK</b><br>${esc(s.name)}<br>Gjennomsnittsfart måles på hele strekningen.`);
-  for(const a of S.atk)G.atk.pt(a.lat,a.lon,{radius:6,color:"#fff",weight:1.5,fillColor:"#ff4d5e",fillOpacity:1},
-    `<b>Fotoboks (ATK)</b><br>${esc(a.name)}${a.dir?"<br>Kontrollretning: "+esc(a.dir):""}`);
-  for(const k of S.kp)G.kp.pt(k.lat,k.lon,{radius:6,color:"#fff",weight:1.5,fillColor:"#b26bff",fillOpacity:1},
-    `<b>${esc(k.typ)}</b>${k.name?"<br>"+esc(k.name):""}<br>Statens vegvesen bruker plassen til kjøretøy-/tungbilkontroll.`);
-  G.atk.flush();G.kp.flush();renderKtrl();renderSummary()}
-
-/* ---------- egne tips ---------- */
-let tipType=0;
-$("tipOpts").innerHTML=TIP_TYPES.map((t,i)=>`<button data-i="${i}"${i===0?' class="on"':""}>${esc(t)}</button>`).join("");
-$("tipOpts").onclick=e=>{const b=e.target.closest("button");if(!b)return;tipType=+b.dataset.i;for(const x of $("tipOpts").children)x.classList.toggle("on",x===b)};
-$("tipBtn").onclick=()=>{$("cross").classList.add("show");$("tipModal").classList.add("show")};
-$("tipCancel").onclick=()=>{$("tipModal").classList.remove("show");$("cross").classList.remove("show")};
-$("tipSave").onclick=()=>{const c=map.getCenter();S.tips.push({lat:c.lat,lon:c.lng,type:TIP_TYPES[tipType],t:Date.now()});store.set("tips",S.tips);
-  $("tipModal").classList.remove("show");$("cross").classList.remove("show");drawTips();renderKtrl()};
-function drawTips(){S.tips=S.tips.filter(t=>Date.now()-t.t<4*3600e3);G.tip.clearLayers();
-  for(const t of S.tips)G.tip.pt(t.lat,t.lon,{radius:10,color:"#111",weight:2,fillColor:"#ffe14d",fillOpacity:1},
-    `<b>${esc(t.type)}</b><br>Meldt av deg ${esc(ago(t.t))}`);
-  G.tip.flush()}
-
-/* ---------- KONTROLL-fanen ---------- */
-function renderKtrl(){
-  const near=(arr,n)=>arr.map(x=>({...x,d:dC(x.lat,x.lon)})).filter(x=>S.radius===0||x.d<=S.radius).sort((a,b)=>a.d-b.d).slice(0,n);
-  const pol=S.pol.filter(isCtrl);const tips=near(S.tips,20),atk=near(S.atk,15),kp=near(S.kp,10);
-  const satk=S.satk.map(s=>({...s,d:Math.min(...s.pts.map(p=>dC(p[0],p[1])))})).filter(s=>S.radius===0||s.d<=S.radius).sort((a,b)=>a.d-b.d).slice(0,8);
-  const sec=(t,c,body)=>`<div class="sec" style="margin-top:14px"><h2 style="font-size:17px"><span class="tag" style="--c:${c}">●</span> ${t}</h2></div>${body}`;
-  const it=(a,b,c)=>`<div class="card"><div class="crow"><b>${a}</b><span class="t">${c}</span></div>${b?`<div class="foot">${b}</div>`:""}</div>`;
-  $("ktrlList").innerHTML=
-    sec("Politiet nevner kontroll (siste døgn)","var(--pol)",pol.length?pol.slice(0,15).map(polCard).join(""):`<div class="empty">Ingen politimeldinger om kontroller i valgt distrikt siste døgn.</div>`)+
-    sec("Meldt av deg","var(--tip)",tips.length?tips.map(t=>it(esc(t.type),"Meldt "+esc(ago(t.t)),km(t.d))).join(""):`<div class="empty">Ingen. Trykk «+ Meld kontroll» på kartet.</div>`)+
-    sec("Nærmeste fotobokser (ATK)","var(--atk)",atk.length?atk.map(a=>it(esc(a.name),a.dir?"Kontrollretning: "+esc(a.dir):"",km(a.d))).join(""):`<div class="empty">${S.atk.length?"Ingen innenfor valgt avstand.":"Laster …"}</div>`)+
-    sec("Streknings-ATK","var(--atk)",satk.length?satk.map(s=>it(esc(s.name),"Snittfart måles mellom to punkter",km(s.d))).join(""):`<div class="empty">Ingen innenfor valgt avstand.</div>`)+
-    sec("Vegvesenets kontrollplasser","var(--kp)",kp.length?kp.map(k=>it(esc(k.typ)+(k.name?" – "+esc(k.name):""),"",km(k.d))).join(""):`<div class="empty">Ingen innenfor valgt avstand.</div>`);
-  const c=$("cKtrl"),n=pol.length+S.tips.length;c.hidden=!n;c.textContent=n}
-
-/* ---------- oppsummering på kartet ---------- */
-function renderSummary(){
-  const pol=S.pol.filter(t=>t.isActive).length,ctrl=S.pol.filter(isCtrl).length;
-  const vei=S.sit.length?veiList().length:null;
-  const atk=S.atk.length?S.atk.reduce((m,a)=>Math.min(m,dC(a.lat,a.lon)),1e9):null;
-  $("summary").innerHTML=[`<span class="pill"><i class="dot" style="background:var(--pol)"></i>${pol} aktive politisaker</span>`,
-    ctrl?`<span class="pill" style="border-color:var(--red)"><i class="dot" style="background:var(--red)"></i>${ctrl} nevner kontroll</span>`:"",
-    vei!=null?`<span class="pill"><i class="dot" style="background:var(--vei)"></i>${vei} veimeldinger</span>`:"",
-    atk!=null?`<span class="pill"><i class="dot" style="background:var(--atk)"></i>Nærmeste ATK ${km(atk)}</span>`:""].join("")}
-
-function renderAll(){renderPol();renderVei();renderKtrl();if(tab==="kamera")renderCams()}
-
-/* ---------- innstillinger ---------- */
-$("sFollow").checked=S.follow;$("sPlanned").checked=S.planned;$("sCamMap").checked=S.camMap;$("sProxy").checked=store.get("proxy",true);
-$("openSet").onclick=()=>$("setModal").classList.add("show");
-$("setClose").onclick=()=>$("setModal").classList.remove("show");
-$("sFollow").onchange=e=>{S.follow=e.target.checked;store.set("follow",S.follow);if(S.follow)startGps(false)};
-$("sPlanned").onchange=e=>{S.planned=e.target.checked;store.set("planned",S.planned);renderVei()};
-$("sCamMap").onchange=e=>{S.camMap=e.target.checked;store.set("cammap",S.camMap);drawCamMap()};
-$("sProxy").onchange=e=>store.set("proxy",e.target.checked);
-for(const m of document.querySelectorAll(".modal"))m.addEventListener("click",e=>{if(e.target===m){if(m.id==="camModal")return closeCam();m.classList.remove("show");$("cross").classList.remove("show")}});
-
-/* ---------- oppdateringssløyfe ---------- */
-$("refresh").onclick=()=>{loadPol();loadSit();loadCam();loadNvdb(true)};
-let tick=0;
-setInterval(()=>{if(document.hidden)return;tick++;
-  loadPol();if(tick%2===0)loadSit();if(tick%10===0)loadCam();
-  drawTips()},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadPol();loadSit()}else stopGridVideos()});
-/* stillbilder byttes hvert 30. sekund (Vegvesenet oppdaterer de fleste kamera hvert minutt eller oftere) */
-setInterval(()=>{if(document.hidden)return;
-  if(openCam&&!$("camBig").hidden)$("camBig").src=camSrc(openCam);
-  if(tab==="kamera")for(const img of document.querySelectorAll("#camList img")){const id=img.closest(".cam").dataset.i;const c=S.cam.find(x=>x.id===id);if(c)img.src=camSrc(c)}},30000);
-
-/* ================= KJØREMODUS ================= */
-const D={on:false,muted:store.get("dmute",false),heading:null,prev:null,speed:null,alerted:{},wake:null,ac:null,map:null,me:null,layer:null,
-  limit:null,limitAt:null,limitT:0,lastDraw:0,lastFix:0};
-const bearing=(a,b,c,d)=>{const y=Math.sin(toRad(d-b))*Math.cos(toRad(c)),x=Math.cos(toRad(a))*Math.sin(toRad(c))-Math.sin(toRad(a))*Math.cos(toRad(c))*Math.cos(toRad(d-b));return(Math.atan2(y,x)*180/Math.PI+360)%360};
-const angDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
-function sayDist(km){const m=km*1000;if(m<1000)return Math.max(100,Math.round(m/100)*100)+" meter";return(Math.round(km*2)/2).toString().replace(".",",")+" kilometer"}
-function beep(n){try{if(!D.ac)return;const t=D.ac.currentTime;for(let i=0;i<(n==null?2:n);i++){const o=D.ac.createOscillator(),g=D.ac.createGain();o.frequency.value=880;o.connect(g);g.connect(D.ac.destination);
-  g.gain.setValueAtTime(0,t+i*.22);g.gain.linearRampToValueAtTime(.35,t+i*.22+.02);g.gain.linearRampToValueAtTime(0,t+i*.22+.16);o.start(t+i*.22);o.stop(t+i*.22+.18)}}catch(e){}}
-function speak(txt,n){if(D.muted)return;beep(n);try{const u=new SpeechSynthesisUtterance(txt);u.lang="nb-NO";
-  const v=speechSynthesis.getVoices().find(v=>/^(nb|no|nn)/i.test(v.lang));if(v)u.voice=v;u.rate=1.05;setTimeout(()=>speechSynthesis.speak(u),n===0?0:450)}catch(e){}}
-function hazards(){
-  const H=[],P=S.gps;if(!P)return H;
-  const add=(o)=>{o.d=dist(P[0],P[1],o.lat,o.lon);if(o.d<=25)H.push(o)};
-  for(const a of S.atk)add({id:"atk"+a.lat.toFixed(5)+a.lon.toFixed(5),label:"Fotoboks",sub:a.name,lat:a.lat,lon:a.lon,alert:.8,c:"#ff4d5e",say:"Fotoboks"});
-  for(const s of S.satk){let best=null,bd=1e9;for(const p of s.pts){const d=dist(P[0],P[1],p[0],p[1]);if(d<bd){bd=d;best=p}}
-    if(best)add({id:"satk"+s.name,label:"Streknings-ATK",sub:s.name,lat:best[0],lon:best[1],alert:1.2,c:"#ff4d5e",say:"Streknings A T K, hold fartsgrensen"})}
-  for(const k of S.kp)add({id:"kp"+k.lat.toFixed(5)+k.lon.toFixed(5),label:k.typ||"Kontrollplass",sub:k.name,lat:k.lat,lon:k.lon,alert:1,c:"#b26bff",say:"Kontrollplass"});
-  for(const t of S.tips)add({id:"tip"+t.t,label:t.type,sub:"Meldt av deg "+ago(t.t),lat:t.lat,lon:t.lon,alert:2,c:"#ffe14d",say:"Meldt kontroll"});
-  for(const t of S.pol){if(!t.isActive||!isCtrl(t))continue;const g=geoCache[geoKey(t)];if(!g||!g.ok)continue;
-    add({id:"pol"+t.id,label:"Politiet nevner kontroll",sub:(t.municipality||"")+(t.area?", "+t.area:"")+" · omtrentlig sted",lat:g.lat,lon:g.lon,alert:4,c:"#3d8bff",say:"Politiet melder kontroll",any:true})}
-  for(const p of S.sit){if(!isNow(p))continue;const t=sitTxt(p),sev=(SEV[p.SEVERITY]||SEV.unknown)[0];let o=null;
-    if(/accident|ulykke|kollisjon/.test(t))o={label:"Ulykke",alert:3,c:"#e8251a",say:"Ulykke"};
-    else if(/stengt|roadclosed|closed/.test(t))o={label:"Stengt veg",alert:3,c:"#e8251a",say:"Stengt veg"};
-    else if(/abnormaltraffic|queue|stationary/.test(t))o={label:"Kø",alert:2,c:"#ffb020",say:"Kø"};
-    else if(sev>=4)o={label:SIT_LABEL[p.SITUATION_TYPE]||"Trafikkmelding",alert:2,c:"#ff6a3d",say:SIT_LABEL[p.SITUATION_TYPE]||"Trafikkmelding"};
-    else if(/maintenance|construction|roadworks|vegarbeid/.test(t))o={label:"Vegarbeid",alert:.7,c:"#ffb020",say:"Vegarbeid"};
-    if(o)add(Object.assign(o,{id:"sit"+p.RECORD_ID,sub:(p.ROAD_NUMBER?p.ROAD_NUMBER.replace(/^R/,"Rv ").replace(/^F/,"Fv ")+" · ":"")+(p.LOCATION_DESCRIPTION||""),lat:p.COORDINATES_FOR_DISPLAY_LATITUDE,lon:p.COORDINATES_FOR_DISPLAY_LONGITUDE}))}
-  for(const p of (S.passes||[])){if(p.lat==null||(p.st!=="stengt"&&p.st!=="kolonne"))continue;
-    add({id:"pass"+p.name+p.st,label:(p.st==="stengt"?"Stengt fjellovergang: ":"Kolonnekjøring: ")+p.name,sub:p.rd.replace(/^R/,"Rv ")+" · fjellovergang",lat:p.lat,lon:p.lon,alert:20,
-      c:p.st==="stengt"?"#e8251a":"#ffb020",say:p.st==="stengt"?"Fjellovergangen "+p.name+" er stengt":"Kolonnekjøring over "+p.name,any:true})}
-  for(const b of (S.bom||[]))add({id:"bom"+b.lat.toFixed(5)+b.lon.toFixed(5),label:"Bomstasjon",sub:b.name+(b.small?" · "+b.small+" kr":""),lat:b.lat,lon:b.lon,alert:0,c:"#f2f2f2",say:""});
-  for(const h of H){h.b=bearing(P[0],P[1],h.lat,h.lon);h.ahead=h.any||D.heading==null||h.d<.25||angDiff(h.b,D.heading)<=55}
-  return H.sort((a,b)=>a.d-b.d)}
-function driveGps(p){
-  if(!D.on)return;
-  const c=p.coords,now=Date.now(),pos=[c.latitude,c.longitude];D.lastFix=now;
-  let v=c.speed!=null&&c.speed>=0?c.speed*3.6:null;
-  if(D.prev){const dk=dist(D.prev[0],D.prev[1],pos[0],pos[1]),dt=(now-D.prev[2])/3600e3;
-    if(v==null&&dt>0)v=dk/dt;
-    if(dk>0.015)D.heading=bearing(D.prev[0],D.prev[1],pos[0],pos[1])}
-  if(c.heading!=null&&!isNaN(c.heading)&&(c.speed||0)>2)D.heading=c.heading;
-  if(!D.prev||dist(D.prev[0],D.prev[1],pos[0],pos[1])>0.015)D.prev=[pos[0],pos[1],now];
-  D.speed=v;
-  const acc=Math.round(c.accuracy||0);$("dGps").innerHTML=`<i class="dot ${acc&&acc<=25?"ok":"load"}"></i>GPS ${acc?"±"+acc+" m":""}`;
-  $("dSpeed").textContent=v==null?"–":Math.round(v);
-  const over=D.limit&&v!=null&&v>D.limit+3;$("dSpeed").parentElement.classList.toggle("over",!!over);
-  if(over&&!D.overWarned){D.overWarned=now;speak("Du kjører for fort. Fartsgrensen er "+D.limit,1)}
-  if(!over&&D.overWarned&&now-D.overWarned>20000)D.overWarned=0;
-  fetchLimit(pos);driveRender()}
-async function fetchLimit(pos){
-  const now=Date.now();if(now-D.limitT<12000)return;if(D.limitAt&&dist(D.limitAt[0],D.limitAt[1],pos[0],pos[1])<0.12)return;
-  D.limitT=now;
-  const q=`[out:json][timeout:8];way(around:25,${pos[0]},${pos[1]})[highway][maxspeed];out tags;`;
-  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
-    const r=await jfetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{signal:ctl.signal});const j=await r.json();
-    const w=(j.elements||[]).map(e=>parseInt(e.tags&&e.tags.maxspeed,10)).filter(n=>n>0);
-    D.limitAt=pos;D.limit=w.length?w[0]:null;const el=$("dLimit");el.hidden=!D.limit;el.textContent=D.limit||""}catch(e){}}
-function driveRender(){
-  const H=hazards(),ahead=H.filter(h=>h.ahead&&h.d<=10);
-  /* varsler */
-  for(const h of ahead){if(h.d<=h.alert&&!D.alerted[h.id]){D.alerted[h.id]=Date.now();
-    speak(h.any?h.say+", cirka "+sayDist(h.d)+" unna":h.say+" om "+sayDist(h.d),h.c==="#e8251a"||h.label==="Fotoboks"?3:2);const n=$("dNext");n.classList.remove("dflash");void n.offsetWidth;n.classList.add("dflash");}}
-  for(const k in D.alerted)if(Date.now()-D.alerted[k]>30*60000)delete D.alerted[k];
-  if(S.gps&&S.alerts&&S.alerts.length){D.met=D.met||{};for(const a of alertsAt(S.gps[0],S.gps[1])){const id=a.title+a.end;if(!D.met[id]){D.met[id]=1;speak("Farevarsel her: "+a.title,1)}}}
-  const n=ahead[0];const el=$("dNext");
-  if(n){el.className="dnext"+(n.d<=n.alert?" warn":"");el.style.setProperty("--c",n.c);
-    el.innerHTML=`<div class="ddist">${esc(km(n.d))}</div><div><div class="dwhat" style="color:${n.c}">${esc(n.label)}</div><div class="dsub">${esc(n.sub||"")}</div></div>`}
-  else{el.className="dnext";el.innerHTML=`<div class="dclear">Ingen kjente kontroller eller farer foran deg innen 10 km</div>`}
-  $("dList").innerHTML=ahead.slice(1,6).map(h=>`<span class="dchip"><i class="dot" style="background:${h.c}"></i>${esc(h.label)} <b>${esc(km(h.d))}</b></span>`).join("");
-  /* kart */
-  if(D.map&&D.ready&&S.gps){D.me.clearLayers().pt(S.gps[0],S.gps[1],{radius:9,color:"#fff",weight:3,fillColor:"#3d8bff"}).flush();
-    D.map.easeTo({center:ll(S.gps[0],S.gps[1]),zoom:D.map.getZoom()<12?15:D.map.getZoom(),bearing:D.heading!=null&&(D.speed||0)>8?D.heading:D.map.getBearing(),duration:900});
-    if(Date.now()-D.lastDraw>8000){D.lastDraw=Date.now();D.layer.clearLayers();
-      for(const h of H.filter(h=>h.d<=15))D.layer.pt(h.lat,h.lon,{radius:h.ahead?9:6,color:"#000",weight:1.5,fillColor:h.c,fillOpacity:h.ahead?1:.45});D.layer.flush()}}}
-async function wakeOn(){try{if("wakeLock"in navigator){D.wake=await navigator.wakeLock.request("screen")}}catch(e){}}
-document.addEventListener("visibilitychange",()=>{if(D.on&&!document.hidden)wakeOn()});
-function driveStart(){
-  D.on=true;$("drive").hidden=false;
-  try{D.ac=D.ac||new(window.AudioContext||window.webkitAudioContext)();D.ac.resume()}catch(e){}
-  wakeOn();try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
-  if(!D.map){const st=mapStyle("b-dark");const P=S.gps||S.center;
-    D.map=new maplibregl.Map({container:"dMap",style:st,center:ll(P[0],P[1]),zoom:15,pitch:45,attributionControl:{compact:true},interactive:true});
-    D.layer=new Grp(D.map,"d-h");D.me=new Grp(D.map,"d-me");
-    D.map.on("load",()=>{D.map.resize();D.layer.init();D.me.init();D.ready=true;driveRender()})}
-  setTimeout(()=>D.map.resize(),80);
-  $("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";
-  if(watchId==null)startGps(false);
-  loadAlerts();
-  speak(D.muted?"":"Kjøremodus på. Jeg sier fra om kontroller og farer foran deg.",0);
-  driveRender();D.clock=setInterval(()=>{$("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"});
-    if(D.lastFix&&Date.now()-D.lastFix>15000)$("dGps").innerHTML='<i class="dot err"></i>Mistet GPS';if(D.on)driveRender()},5000);
-  $("dClock").textContent=new Date().toLocaleTimeString("no-NO",{hour:"2-digit",minute:"2-digit"})}
-function driveStop(){D.on=false;$("drive").hidden=true;clearInterval(D.clock);try{D.wake&&D.wake.release()}catch(e){}D.wake=null;
-  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{speechSynthesis.cancel()}catch(e){}
-  setTimeout(()=>map.resize(),80);renderAll()}
-$("driveBtn").onclick=driveStart;$("dExit").onclick=driveStop;
-$("dMute").onclick=()=>{D.muted=!D.muted;store.set("dmute",D.muted);$("dMute").setAttribute("aria-pressed",String(D.muted));$("dMute").textContent=D.muted?"Lyd av":"Lyd på";if(!D.muted)speak("Lyd på",1)};
-function quickTip(type){const P=S.gps;if(!P){speak("Venter på GPS",1);return}
-  S.tips.push({lat:P[0],lon:P[1],type,t:Date.now()});store.set("tips",S.tips);drawTips();renderKtrl();D.alerted["tip"+S.tips[S.tips.length-1].t]=Date.now();
-  beep(1);speak("Lagret",0)}
-$("dTipSpeed").onclick=()=>quickTip(TIP_TYPES[0]);$("dTipOther").onclick=()=>quickTip(TIP_TYPES[4]);
-
-/* ================= LAG: kollektiv, fly, farevarsler, radar, fjelloverganger, bomstasjoner ================= */
-const LAYERS=[
- ["pol","Politi (Politiloggen)","#3d8bff",true],["vei","Trafikkmeldinger","#ffb020",true],["pass","Fjelloverganger","#3ccf7a",true],
- ["cam","Webkamera","#2fd4e0",true],["atk","ATK / fotoboks","#ff4d5e",true],["kp","Kontrollplasser","#b26bff",true],
- ["bom","Bomstasjoner","#f2f2f2",false],["tip","Meldte kontroller","#ffe14d",true],["alert","Farevarsler (MET)","#ffcc00",true],
- ["radar","Nedbørsradar","#4aa8ff",false],["veh","Kollektiv live (buss, tog, trikk, båt)","#ff7a1a",false],["fly","Fly live","#d0d6dd",false]];
-const LV=store.get("layers",{});const layerOn=k=>LV[k]!=null?LV[k]:(LAYERS.find(l=>l[0]===k)||[])[3];
-function applyLayerPrefs(){for(const[k]of LAYERS){const on=layerOn(k);
-  if(G[k])G[k].setVisible(on);
-  if(k==="veh")for(const id of ["veh-i","veh-t"])map.getLayer(id)&&map.setLayoutProperty(id,"visibility",on?"visible":"none");
-  if(k==="fly")for(const id of ["fly-i","fly-t"])map.getLayer(id)&&map.setLayoutProperty(id,"visibility",on?"visible":"none");
-  if(k==="radar")map.getLayer("radar")&&map.setLayoutProperty("radar","visibility",on?"visible":"none")}
-  renderLegend()}
-function setLayer(k,on){LV[k]=on;store.set("layers",LV);applyLayerPrefs();
-  if(on&&k==="veh")loadVeh();if(on&&k==="fly")loadFly();if(on&&k==="radar")loadRadar();if(on&&k==="bom")drawBom();if(on&&k==="alert")loadAlerts()}
-function renderLegend(){$("layerList").innerHTML=LAYERS.map(([k,n,c])=>`<label><span><i class="dot" style="background:${c}"></i> ${esc(n)}</span><input type="checkbox" data-k="${k}"${layerOn(k)?" checked":""}></label>`).join("");
-  $("baseList").innerHTML=Object.keys(BASES).map(n=>`<label><span>${esc(n)}</span><input type="radio" name="base" value="${esc(n)}"${n===baseName?" checked":""}></label>`).join("")}
-$("layerList").onchange=e=>{const k=e.target.dataset.k;if(k)setLayer(k,e.target.checked)};
-$("baseList").onchange=e=>{if(e.target.name==="base")setBase(e.target.value)};
-$("btnLayers").onclick=()=>{renderLegend();$("layerModal").classList.add("show")};
-$("layerClose").onclick=()=>$("layerModal").classList.remove("show");
-$("btn3d").onclick=()=>set3D(!store.get("3d",false));
-
-/* ---- ikoner tegnes på canvas (pil med retning) ---- */
-const MODE_COL={bus:"#ff7a1a",coach:"#e0a21a",tram:"#b05cff",rail:"#2f8bff",metro:"#ff3d7f",water:"#19c2c2",ferry:"#19c2c2",air:"#d0d6dd",unknown:"#c9d1d8"};
-function arrowIcon(col,size){const s=size||44,c=document.createElement("canvas");c.width=c.height=s;const x=c.getContext("2d"),m=s/2;
-  x.beginPath();x.moveTo(m,3);x.lineTo(m+s*.17,s*.3);x.lineTo(m-s*.17,s*.3);x.closePath();x.fillStyle=col;x.fill();
-  x.beginPath();x.arc(m,m,s*.27,0,7);x.fillStyle=col;x.fill();x.lineWidth=s*.07;x.strokeStyle="#0c0f12";x.stroke();
-  return x.getImageData(0,0,s,s)}
-function planeIcon(col){const s=48,c=document.createElement("canvas");c.width=c.height=s;const x=c.getContext("2d");x.translate(s/2,s/2);
-  x.fillStyle=col;x.strokeStyle="#0c0f12";x.lineWidth=2;x.beginPath();
-  const P=[[0,-21],[3,-15],[3,-5],[19,4],[19,8],[3,3],[3,13],[8,17],[8,20],[0,18],[-8,20],[-8,17],[-3,13],[-3,3],[-19,8],[-19,4],[-3,-5],[-3,-15]];
-  P.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.stroke();x.fill();return x.getImageData(0,0,s,s)}
-function addVehicleLayers(){
-  for(const[k,c]of Object.entries(MODE_COL))if(!map.hasImage("v-"+k))map.addImage("v-"+k,arrowIcon(c),{pixelRatio:2});
-  for(const[k,c]of [["low","#7ee08a"],["mid","#ffd24d"],["high","#d0d6dd"],["gnd","#7d8790"]])if(!map.hasImage("p-"+k))map.addImage("p-"+k,planeIcon(c),{pixelRatio:2});
-  const empty={type:"FeatureCollection",features:[]};
-  if(!map.getSource("radar-src"))0;
-  map.addSource("veh",{type:"geojson",data:empty});map.addSource("fly",{type:"geojson",data:empty});
-  map.addLayer({id:"veh-i",type:"symbol",source:"veh",layout:{"icon-image":["concat","v-",["get","m"]],"icon-rotate":["get","b"],"icon-rotation-alignment":"map","icon-allow-overlap":true,"icon-size":["interpolate",["linear"],["zoom"],8,.55,13,.9,16,1.1]}});
-  map.addLayer({id:"veh-t",type:"symbol",source:"veh",minzoom:12.5,layout:{"text-field":["get","l"],"text-font":["Open Sans Semibold"],"text-size":11,"text-offset":[0,1.5],"text-allow-overlap":false},paint:{"text-color":"#fff","text-halo-color":"#0c0f12","text-halo-width":1.5}});
-  map.addLayer({id:"fly-i",type:"symbol",source:"fly",layout:{"icon-image":["get","ic"],"icon-rotate":["get","b"],"icon-rotation-alignment":"map","icon-allow-overlap":true,"icon-size":["interpolate",["linear"],["zoom"],5,.6,10,.9,14,1.2]}});
-  map.addLayer({id:"fly-t",type:"symbol",source:"fly",minzoom:8,layout:{"text-field":["get","l"],"text-font":["Open Sans Semibold"],"text-size":11,"text-offset":[0,1.7]},paint:{"text-color":"#fff","text-halo-color":"#0c0f12","text-halo-width":1.5}});
-}
-/* ett klikk-punkt for alt på kartet */
-map.on("click",e=>{const box=[[e.point.x-10,e.point.y-10],[e.point.x+10,e.point.y+10]];
-  const ids=[];for(const k in G)for(const l of ["-c","-l","-p"])if(map.getLayer(G[k].id+l))ids.push(G[k].id+l);
-  for(const id of ["veh-i","fly-i"])if(map.getLayer(id))ids.push(id);
-  const f=map.queryRenderedFeatures(box,{layers:ids})[0];if(!f)return;
-  if(f.layer.id==="veh-i")return openPopup(map,e.lngLat,vehPopup(f.properties.id));
-  if(f.layer.id==="fly-i")return openPopup(map,e.lngLat,flyPopup(f.properties.id));
-  const k=f.layer.id.replace(/^g-/,"").replace(/-(c|l|p)$/,"");if(G[k])G[k].handle(f,e.lngLat)});
-
-/* ---- glidende bevegelse: posisjonen tegnes mellom to oppdateringer ---- */
-const VEH=new Map(),FLY=new Map();
-function animStep(){const now=Date.now();
-  if(layerOn("veh")&&map.getSource("veh")){const fs=[];for(const v of VEH.values()){const k=Math.min(1,(now-v.t0)/Math.max(1,v.t1-v.t0));
-      const lat=v.a[0]+(v.b[0]-v.a[0])*k,lon=v.a[1]+(v.b[1]-v.a[1])*k;
-      fs.push({type:"Feature",geometry:{type:"Point",coordinates:[lon,lat]},properties:{id:v.id,m:MODE_COL[v.mode]?v.mode:"unknown",b:v.brg||0,l:v.code||""}})}
-    map.getSource("veh").setData({type:"FeatureCollection",features:fs})}
-  if(layerOn("fly")&&map.getSource("fly")){const fs=[];for(const p of FLY.values()){const dt=Math.min(40,(now-p.t)/1000);
-      let lat=p.lat,lon=p.lon;if(!p.gnd&&p.gs>40){const d=p.gs*0.000514444*dt;lat+=d/111.32*Math.cos(toRad(p.trk));lon+=d/(111.32*Math.cos(toRad(lat)))*Math.sin(toRad(p.trk))}
-      fs.push({type:"Feature",geometry:{type:"Point",coordinates:[lon,lat]},properties:{id:p.hex,b:p.trk||0,ic:p.gnd?"p-gnd":p.alt<10000?"p-low":p.alt<25000?"p-mid":"p-high",l:p.cs||p.reg||""}})}
-    map.getSource("fly").setData({type:"FeatureCollection",features:fs})}}
-setInterval(()=>{if(!document.hidden&&tab==="kart")animStep()},120);
-
-/* ---- kollektiv live (Entur) ---- */
-const ENTUR="https://api.entur.io/realtime/v2/vehicles/graphql";
-const MODE_NO={bus:"Buss",coach:"Ekspressbuss",tram:"Trikk",rail:"Tog",metro:"T-bane",water:"Båt",ferry:"Ferje",air:"Fly",unknown:"Kjøretøy"};
-let vehFull=true,vehBusy=false,vehNote="";
-async function entur(q){const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),15000);
-  try{const r=await jfetch(ENTUR,{method:"POST",signal:ctl.signal,headers:{"Content-Type":"application/json","ET-Client-Name":"ilievskism-veikontrolllive"},body:JSON.stringify({query:q})});
-    if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();if(j.errors&&!j.data)throw new Error(j.errors[0].message);return j}finally{clearTimeout(tm)}}
-async function loadVeh(){
-  if(!layerOn("veh")||vehBusy||document.hidden)return;
-  if(map.getZoom()<9){vehNote="Zoom inn for å se kollektivtrafikk";setStatus("veh","load","Kollektiv: zoom inn");return}
-  vehBusy=true;const b=map.getBounds();
-  const bb=`boundingBox:{minLat:${b.getSouth().toFixed(4)},minLon:${b.getWest().toFixed(4)},maxLat:${b.getNorth().toFixed(4)},maxLon:${b.getEast().toFixed(4)}}`;
-  const full=`{vehicles(${bb},maxDataAge:"PT5M"){vehicleId mode bearing delay lastUpdated destinationName location{latitude longitude} line{publicCode lineName} codespace{codespaceId}}}`;
-  const mini=`{vehicles(${bb}){vehicleId bearing lastUpdated location{latitude longitude} line{publicCode lineName}}}`;
-  try{let j;try{j=await entur(vehFull?full:mini)}catch(e){if(!vehFull)throw e;vehFull=false;j=await entur(mini)}
-    if(j.errors&&vehFull){vehFull=false;j=await entur(mini)}
-    const now=Date.now(),seen=new Set();
-    for(const v of (j.data&&j.data.vehicles)||[]){if(!v.location)continue;const id=v.vehicleId;seen.add(id);
-      const pos=[v.location.latitude,v.location.longitude],old=VEH.get(id);
-      const cur=old?(()=>{const k=Math.min(1,(now-old.t0)/Math.max(1,old.t1-old.t0));return[old.a[0]+(old.b[0]-old.a[0])*k,old.a[1]+(old.b[1]-old.a[1])*k]})():pos;
-      let brg=v.bearing;if((brg==null||brg===0)&&old&&dist(cur[0],cur[1],pos[0],pos[1])>.005)brg=bearing(cur[0],cur[1],pos[0],pos[1]);
-      VEH.set(id,{id,a:cur,b:pos,t0:now,t1:now+11000,brg:brg??(old&&old.brg)??0,mode:String(v.mode||(old&&old.mode)||"bus").toLowerCase(),
-        code:v.line&&v.line.publicCode||"",name:v.line&&v.line.lineName||"",dest:v.destinationName||"",delay:v.delay,upd:v.lastUpdated,op:v.codespace&&v.codespace.codespaceId||""})}
-    for(const id of [...VEH.keys()])if(!seen.has(id))VEH.delete(id);
-    vehNote="";setStatus("veh","ok","Kollektiv "+VEH.size)}
-  catch(e){setStatus("veh","err","Kollektiv")}finally{vehBusy=false}}
-function vehPopup(id){const v=VEH.get(id);if(!v)return"";
-  const d=v.delay!=null?Math.round(v.delay/60):null;
-  return`<b>${esc(MODE_NO[v.mode]||"Kjøretøy")} ${esc(v.code)}</b>${v.dest?" → "+esc(v.dest):""}<br>${esc(v.name)}<br>
-  <span style="color:#8d99a5">${d==null?"":d>0?d+" min forsinket · ":d<0?Math.abs(d)+" min før tiden · ":"I rute · "}${v.op?esc(v.op)+" · ":""}oppdatert ${esc(ago(v.upd))}</span>`}
-
-/* ---- fly live (adsb.fi, reserve airplanes.live) ---- */
-let flyBusy=false;
-async function loadFly(){
-  if(!layerOn("fly")||flyBusy||document.hidden)return;flyBusy=true;
-  const c=map.getCenter(),b=map.getBounds();const nm=Math.max(20,Math.min(250,Math.round(dist(c.lat,c.lng,b.getNorth(),b.getEast())/1.852)));
-  const urls=[`https://opendata.adsb.fi/api/v3/lat/${c.lat.toFixed(3)}/lon/${c.lng.toFixed(3)}/dist/${nm}`,`https://api.airplanes.live/v2/point/${c.lat.toFixed(3)}/${c.lng.toFixed(3)}/${nm}`];
-  try{let j=null,err;for(const u of urls){try{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),12000);
-        const r=await jfetch(u,{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error("HTTP "+r.status);j=await r.json();break}catch(e){err=e}}
-    if(!j)throw err;
-    const now=Date.now(),seen=new Set();
-    for(const a of j.ac||j.aircraft||[]){if(a.lat==null||a.lon==null)continue;seen.add(a.hex);
-      const gnd=a.alt_baro==="ground"||a.ground===true;
-      FLY.set(a.hex,{hex:a.hex,lat:a.lat,lon:a.lon,t:now,trk:a.track??a.true_heading??0,gs:a.gs||0,gnd,alt:gnd?0:(+a.alt_baro||+a.alt_geom||0),
-        cs:(a.flight||"").trim(),reg:a.r||"",type:a.t||"",desc:a.desc||"",sq:a.squawk||""})}
-    for(const id of [...FLY.keys()])if(!seen.has(id))FLY.delete(id);
-    setStatus("fly","ok","Fly "+FLY.size)}
-  catch(e){setStatus("fly","err","Fly")}finally{flyBusy=false}}
-function flyPopup(id){const p=FLY.get(id);if(!p)return"";
-  return`<b>${esc(p.cs||p.reg||p.hex)}</b>${p.type?" · "+esc(p.type):""}<br>${p.desc?esc(p.desc)+"<br>":""}
-  ${p.gnd?"På bakken":"Høyde "+Math.round(p.alt*0.3048).toLocaleString("no-NO")+" m · "+Math.round(p.gs*1.852)+" km/t"}${p.reg?"<br>Reg. "+esc(p.reg):""}
-  <br><span style="color:#8d99a5">Data: <a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a></span>`}
-
-/* ---- farevarsler fra MET ---- */
-S.alerts=[];
-const AW_COL={yellow:"#ffd400",orange:"#ff8a00",red:"#e8251a"};
-async function loadAlerts(){
-  if(!layerOn("alert")&&!D.on)return;setStatus("alert","load","Farevarsel");
-  try{const j=await getJSON("https://api.met.no/weatherapi/metalerts/2.0/current.json?lang=no",25000);
-    S.alerts=(j.features||[]).filter(f=>f.geometry).map(f=>{const p=f.properties||{};const lvl=String(p.riskMatrixColor||p.awareness_level||"").toLowerCase();
-      const col=/red|rødt|3;/.test(lvl)?"red":/orange|oransje|2;\s*orange/.test(lvl)?"orange":"yellow";
-      return{geom:f.geometry,col,title:p.title||p.eventAwarenessName||"Farevarsel",desc:p.description||"",instr:p.instruction||"",cons:p.consequences||"",area:p.area||"",
-        end:p.eventEndingTime||(f.when&&f.when.interval&&f.when.interval[1])||"",event:p.event||""}});
-    drawAlerts();setStatus("alert","ok","Farevarsel")}
-  catch(e){setStatus("alert","err","Farevarsel")}}
-function polysOf(g){return g.type==="Polygon"?[g.coordinates]:g.type==="MultiPolygon"?g.coordinates:[]}
-function drawAlerts(){G.alert.clearLayers();
-  for(const a of S.alerts)for(const rings of polysOf(a.geom))G.alert.poly(rings,{color:AW_COL[a.col],fillOpacity:a.col==="yellow"?.12:.2},
-    ()=>`<b>${esc(a.title)}</b><br>${esc(a.area)}<br><br>${esc(a.desc)}${a.cons?"<br><br><b>Konsekvenser:</b> "+esc(a.cons):""}${a.instr?"<br><br><b>Råd:</b> "+esc(a.instr):""}${a.end?`<br><br><span style="color:#8d99a5">Gjelder til ${esc(fmtDate(a.end))}</span>`:""}`);
-  G.alert.flush()}
-function inRing(pt,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];
-  if((yi>pt[1])!==(yj>pt[1])&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)ins=!ins}return ins}
-function alertsAt(lat,lon){return S.alerts.filter(a=>polysOf(a.geom).some(rings=>inRing([lon,lat],rings[0])&&!rings.slice(1).some(h=>inRing([lon,lat],h))))}
-
-/* ---- nedbørsradar (RainViewer) ---- */
-let radarAt=0;
-async function loadRadar(){if(!layerOn("radar"))return;
-  try{const j=await getJSON("https://api.rainviewer.com/public/weather-maps.json",15000);const fr=(j.radar&&j.radar.past||[]).slice(-1)[0];if(!fr)return;
-    const url=j.host+fr.path+"/256/{z}/{x}/{y}/2/1_1.png";
-    if(map.getLayer("radar"))map.removeLayer("radar");if(map.getSource("radar-src"))map.removeSource("radar-src");
-    map.addSource("radar-src",{type:"raster",tiles:[url],tileSize:256,maxzoom:7,attribution:'Radar © <a href="https://www.rainviewer.com">RainViewer</a>'});
-    map.addLayer({id:"radar",type:"raster",source:"radar-src",paint:{"raster-opacity":.6}},"g-alert-p");
-    radarAt=fr.time*1000;setStatus("radar","ok","Radar "+clock(radarAt))}
-  catch(e){setStatus("radar","err","Radar")}}
-
-/* ---- fjelloverganger (status fra Vegvesenets trafikkmeldinger) ---- */
-const PASSES=[["E6","Dovrefjell","Hjerkinn"],["E16","Filefjell","Filefjell"],["E39","Ørskogfjellet","Ørskogfjellet"],["E39","Fursetfjellet","Fursetfjellet"],
- ["E134","Haukelifjell","Haukeliseter"],["R3","Kvikne","Kvikne"],["R7","Hardangervidda","Dyranut"],["R9","Hovden – Haukeli","Hovden"],["R13","Vikafjellet","Vikafjellet"],
- ["R15","Strynefjellet","Grotli"],["R52","Hemsedalsfjellet","Hemsedalsfjellet"],["E6","Saltfjellet","Saltfjellet"],["E6","Kråkmofjellet","Kråkmo"],
- ["E6","Gratangsfjellet","Gratangsfjellet"],["E6","Kvænangsfjellet","Kvænangsfjellet"],["E6","Sennalandet","Sennalandet"],["E6","Hatter","Hatter"],
- ["E10","Bjørnfjell","Bjørnfjell"],["E12","Umbukta","Umbukta"],["E69","Skarsvåg – Nordkapp","Skarsvåg"],["R73","Krutfjellet","Krutfjellet"],
- ["R77","Graddis","Graddis"],["R94","Kvalsund bru – Hammerfest","Kvalsund"]];
-const passGeo=store.get("passgeo",{});
-const passKey=n=>n.split(/[ –-]/)[0].toLowerCase().replace(/fjellet$|fjell$/,"");
-function passStatus(){
-  return PASSES.map(([rd,name,q])=>{const k=passKey(name);
-    const hits=S.sit.filter(p=>isNow(p)&&(p.ROAD_NUMBER||"")===rd&&((p.LOCATION_DESCRIPTION||"")+" "+(p.DESCRIPTION||"")).toLowerCase().includes(k));
-    const txt=hits.map(sitTxt).join(" ");
-    const st=/stengt|roadclosed|closed/.test(txt)?"stengt":/kolonne|convoy/.test(txt)?"kolonne":/kjettingkrav|kjetting|vinterlukket|nattestengt|stengt om natta/.test(txt)?"merk":"åpen";
-    const g=hits[0]?{lat:hits[0].COORDINATES_FOR_DISPLAY_LATITUDE,lon:hits[0].COORDINATES_FOR_DISPLAY_LONGITUDE}:passGeo[name];
-    return{rd,name,q,st,hits,lat:g&&g.lat,lon:g&&g.lon}})}
-const PST={stengt:["Stengt","#e8251a"],kolonne:["Kolonnekjøring","#ffb020"],merk:["Merk: se melding","#ffd400"],"åpen":["Ingen melding om stenging","#3ccf7a"]};
-let passGeoBusy=false;
-async function geocodePasses(){if(passGeoBusy)return;passGeoBusy=true;
-  for(const[,name,q]of PASSES){if(passGeo[name])continue;
-    try{const j=await getJSON("https://ws.geonorge.no/stedsnavn/v1/navn?sok="+encodeURIComponent(q)+"&treffPerSide=1&utkoordsys=4258",12000);
-      const p=j.navn&&j.navn[0]&&j.navn[0].representasjonspunkt;if(p)passGeo[name]={lat:p.nord,lon:p["øst"]}}catch(e){}}
-  store.set("passgeo",passGeo);passGeoBusy=false;drawPasses()}
-function drawPasses(){const P=passStatus();S.passes=P;G.pass.clearLayers();
-  for(const p of P){if(p.lat==null)continue;const s=PST[p.st];
-    G.pass.pt(p.lat,p.lon,{radius:p.st==="åpen"?7:10,color:"#0c0f12",weight:2,fillColor:s[1]},()=>`<b>${road(p.rd)} ${esc(p.name)}</b><br><span style="color:${s[1]};font-weight:600">${esc(s[0])}</span>${p.hits.map(h=>`<br><br>${esc(h.DESCRIPTION)}`).join("")}${p.st==="åpen"?"<br><br>Ingen aktiv melding fra Vegvesenet. Sjekk alltid før du kjører over fjellet.":""}`)}
-  G.pass.flush();renderPassCard()}
-function renderPassCard(){const el=$("passList");if(!el||!S.passes)return;
-  const ord={stengt:0,kolonne:1,merk:2,"åpen":3};const P=S.passes.slice().sort((a,b)=>ord[a.st]-ord[b.st]);
-  el.innerHTML=`<details class="card"${P.some(p=>p.st!=="åpen")?" open":""}><summary style="cursor:pointer"><b>Fjelloverganger</b> <span class="t">${P.filter(p=>p.st==="stengt").length} stengt · ${P.filter(p=>p.st==="kolonne").length} kolonne</span></summary>
-   ${P.filter(p=>p.st!=="åpen").map(p=>`<div class="crow" style="margin-top:8px"><span class="tag" style="--c:${PST[p.st][1]}">${esc(PST[p.st][0])}</span>${road(p.rd)}<b>${esc(p.name)}</b></div>`).join("")}
-   ${P.some(p=>p.st==="åpen")?`<div class="msg" style="margin-top:10px"><span class="tag" style="--c:var(--ok)">Ingen melding nå</span><br>${P.filter(p=>p.st==="åpen").map(p=>esc(p.name)).join(" · ")}</div>`:""}
-   <p class="note" style="margin-top:10px">Status hentes fra Vegvesenets trafikkmeldinger. «Ingen melding» betyr at Vegvesenet ikke har meldt stenging eller kolonne nå.</p></details>`}
-
-/* ---- bomstasjoner (NVDB 45) ---- */
-S.bom=store.get("bom",{t:0,list:[]}).list||[];
-async function loadBom(force){const c=store.get("bom",null);if(c&&!force&&Date.now()-c.t<7*86400e3&&c.list.length){S.bom=c.list;drawBom();return}
-  try{const o=await nvdbAll(45);
-    S.bom=o.map(x=>{const p=wktPts(x.geometri&&x.geometri.wkt)[0];return p&&{lat:p[0],lon:p[1],name:eg(x,["Navn bomstasjon","Navn"])||"Bomstasjon",
-      small:eg(x,["Takst liten bil","Takst liten bil (Kr)"]),big:eg(x,["Takst stor bil","Takst stor bil (Kr)"]),
-      sel:eg(x,["Navn bompengeselskap","Bompengeselskap"])}}).filter(Boolean);
-    store.set("bom",{t:Date.now(),list:S.bom});drawBom()}catch(e){}}
-function drawBom(){G.bom.clearLayers();for(const b of S.bom)G.bom.pt(b.lat,b.lon,{radius:5,color:"#0c0f12",weight:1.5,fillColor:"#f2f2f2"},
-  ()=>`<b>Bomstasjon: ${esc(b.name)}</b>${b.small?`<br>Liten bil: ${esc(b.small)} kr`:""}${b.big?`<br>Stor bil: ${esc(b.big)} kr`:""}${b.sel?`<br><span style="color:#8d99a5">${esc(b.sel)}</span>`:""}<br><span style="color:#8d99a5">Takst kan variere med tid, elbil og avtale.</span>`);
-  G.bom.flush()}
-
-/* ---- oppdatering av live-lag ---- */
-setInterval(()=>{if(document.hidden||tab!=="kart"&&!D.on)return;loadVeh()},10000);
-setInterval(()=>{if(document.hidden||tab!=="kart")return;loadFly()},10000);
-setInterval(()=>{if(document.hidden)return;loadAlerts();loadRadar()},10*60000);
-map.on("moveend",()=>{clearTimeout(map._mv);map._mv=setTimeout(()=>{loadVeh();loadFly()},600)});
-
-try{if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js",{scope:"./"}).catch(()=>{})}catch(e){}
-drawCenter();drawTips();renderSummary();
-loadPol();loadSit();loadCam();loadNvdb(false);loadBom(false);geocodePasses();
-mapReady.then(()=>{loadAlerts();loadRadar();loadVeh();loadFly()});
-if(S.follow)startGps(false);
-}
-</script>
-</body>
+    <script src="/lib/maplibre-gl.js"></script>
+    <script type="module" src="/src/main.js"></script>
+  </body>
 </html>

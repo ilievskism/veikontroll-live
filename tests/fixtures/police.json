@@ -1,0 +1,53 @@
+{
+  "updated": "2026-12-26T11:59:00Z",
+  "messageThreads": [
+    {
+      "id": "pol-1",
+      "category": "Trafikk",
+      "municipality": "Oslo",
+      "area": "Sentrum",
+      "district": "Oslo",
+      "districtId": 201,
+      "isActive": true,
+      "lastMessageOn": "2026-12-26T11:50:00Z",
+      "messages": [
+        {
+          "createdOn": "2026-12-26T11:50:00Z",
+          "text": "Fartskontroll ved testveien. Dette er falske testdata."
+        }
+      ]
+    },
+    {
+      "id": "pol-2",
+      "category": "Ulykke",
+      "municipality": "Oslo",
+      "area": "Testkrysset",
+      "district": "Oslo",
+      "districtId": 201,
+      "isActive": true,
+      "lastMessageOn": "2026-12-26T11:55:00Z",
+      "messages": [
+        {
+          "createdOn": "2026-12-26T11:55:00Z",
+          "text": "Ulykke ved testkrysset. Ingen personskade. <script>window.injected=true</script>"
+        }
+      ]
+    },
+    {
+      "id": "pol-3",
+      "category": "Trafikk",
+      "municipality": "Bergen",
+      "area": "Testplassen",
+      "district": "Vest",
+      "districtId": 207,
+      "isActive": true,
+      "lastMessageOn": "2026-12-26T11:45:00Z",
+      "messages": [
+        {
+          "createdOn": "2026-12-26T11:45:00Z",
+          "text": "Dyr i veien ved testplassen i Bergen."
+        }
+      ]
+    }
+  ]
+}
