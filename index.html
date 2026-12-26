@@ -115,6 +115,9 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
 .note{font-size:13px;color:var(--mut)}
 .set label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .set input[type=checkbox]{width:22px;height:22px}
+.set .pfield{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.set .prow{display:flex;gap:8px}
+.set input[type=url]{flex:1;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 12px;font-size:14px}
 .drivebtn{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 .drive{position:fixed;inset:0;z-index:3000;background:#08090b;color:#fff;display:flex;flex-direction:column;
   padding:calc(var(--top) + 8px) 10px calc(var(--bot) + 10px);gap:10px}
@@ -304,13 +307,19 @@ input[type=search]{width:100%;height:44px;border-radius:10px;border:1px solid va
     <label>Vis planlagte veimeldinger (ikke bare aktive nå) <input type="checkbox" id="sPlanned"></label>
     <label>Vis alle kamera på kartet <input type="checkbox" id="sCamMap" checked></label>
     <label>Bruk proxy hvis en kilde blokkeres <input type="checkbox" id="sProxy" checked></label>
-    <p class="note">Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera, fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar (RainViewer), fly (<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0), terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre GL.</p>
+    <div class="pfield">
+      <span style="font-size:14px">Egen proxy-URL (Cloudflare Worker)</span>
+      <div class="prow"><input type="url" id="sProxyUrl" placeholder="https://veikontroll-proxy….workers.dev" aria-label="Egen proxy-URL"><button type="button" class="ghost" id="sProxyTest">Test</button></div>
+      <span class="note" id="sProxyStatus">Valgfritt. Brukes foran åpne proxyer og gir hurtiglager for datakilder og fartsgrense.</span>
+    </div>
+    <p class="note">Kilder: Politiloggen (Politiet), trafikkmeldinger, webkamera, fartsgrenser (NVDB 105), fotobokser og bomstasjoner (Statens vegvesen, NLOD), kollektiv live (Entur, NLOD), farevarsler og vær (MET Norge, CC BY 4.0), nedbørsradar (RainViewer), fly (<a href="https://adsb.fi" target="_blank" rel="noopener">adsb.fi</a>, reserve airplanes.live), stedsnavn og kart (Kartverket, CC BY 4.0), terreng (Mapterhorn: Kartverket og Copernicus). Kartmotor: MapLibre GL.</p>
     <p class="note">Oppdatering: politi hvert minutt, vei hvert 2. minutt, kamerabilder hvert 30. sekund. Kamera merket LIVE viser direkte video fra Statens vegvesen.</p>
     <div class="row2"><button class="primary" id="setClose">Ferdig</button></div>
   </div>
 </div>
 
 <script src="lib/maplibre-gl.js"></script>
+<script src="lib/nvdb-limit.js"></script>
 <script>
 {
 /* ---------- konstanter ---------- */
@@ -337,7 +346,9 @@ const URL_SIT=WFS+"&typeNames=datex_3_1:SituationSimple_v2&propertyName=SITUATIO
 const URL_CAM=WFS+"&typeNames=datex_3_1:CctvSimple_v2&propertyName=CAMERA_ID,DESCRIPTION,ORIENTATION_DESCRIPTION,STILL_IMAGE_URL,ROAD_NUMBER,STATUS_STILL_IMAGE_AVAILABILITY,VIDEO_SERVICE_LEVEL,VIDEO_ENCODING_STANDARD,LAST_UPDATE_TIME,GEOM";
 const POL_API="https://api.politiloggen.politiet.no";
 const NVDB="https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/";
-const PROXIES=[u=>u,u=>"https://corsproxy.io/?url="+encodeURIComponent(u),u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)];
+/* Valgfri standard-URL for egen Cloudflare Worker-proxy (se worker/README.md). Kan også settes i Innstillinger. */
+const DEFAULT_PROXY_URL="";
+const NVDB_CLIENT="veikontroll-live";
 
 /* ---------- hjelpere ---------- */
 const $=id=>document.getElementById(id);
@@ -357,6 +368,18 @@ const road=r=>{if(!r)return"";const k=r[0];const txt=k==="E"?r:k==="R"?"Rv "+r.s
 const hostPref={};
 /* I iPhone-appen (Capacitor) hentes data direkte fra telefonen: ingen CORS-sperrer og ingen mellomledd */
 const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
+function getWorkerUrl(){return window.NvdbLimit?NvdbLimit.normalizeProxyUrl(store.get("proxyUrl",DEFAULT_PROXY_URL)):""}
+function getProxyChain(){
+  const useProxy=store.get("proxy",true)&&!NATIVE,w=useProxy?getWorkerUrl():"";
+  const chain=[];
+  if(w)chain.push({id:"worker",fn:u=>w+"/proxy?url="+encodeURIComponent(u)});
+  chain.push({id:"direct",fn:u=>u});
+  if(useProxy){
+    chain.push({id:"corsproxy",fn:u=>"https://corsproxy.io/?url="+encodeURIComponent(u)});
+    chain.push({id:"allorigins",fn:u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)});
+  }
+  return chain;
+}
 async function jfetch(url,opt={}){
   const H=NATIVE&&Capacitor.Plugins&&Capacitor.Plugins.CapacitorHttp;
   if(!H)return fetch(url,opt);
@@ -365,14 +388,17 @@ async function jfetch(url,opt={}){
   return{ok:r.status>=200&&r.status<300,status:r.status,json:async()=>typeof r.data==="string"?JSON.parse(r.data):r.data}}
 async function getJSON(url,ms=25000){
   const host=new URL(url).host;
-  if(/politiloggen|ogckart/.test(host))url+=(url.includes("?")?"&":"?")+"_t="+Date.now();
-  const order=store.get("proxy",true)&&!NATIVE?[0,1,2]:[0];
-  if(hostPref[host]!=null){order.splice(order.indexOf(hostPref[host]),1);order.unshift(hostPref[host])}
+  const bust=/politiloggen|ogckart/.test(host);
+  const chain=getProxyChain();
+  if(hostPref[host]){const idx=chain.findIndex(x=>x.id===hostPref[host]);if(idx>0){const[hit]=chain.splice(idx,1);chain.unshift(hit)}}
   let last;
-  for(const i of order){
+  for(const p of chain){
     const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),ms);
-    try{const r=await jfetch(PROXIES[i](url),{signal:ctl.signal,headers:{Accept:"application/json"}});
-      if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();hostPref[host]=i;return j}
+    const reqUrl=bust&&p.id!=="worker"?url+(url.includes("?")?"&":"?")+"_t="+Date.now():url;
+    const headers={Accept:"application/json"};
+    if(p.id==="direct"&&host==="nvdbapiles.atlas.vegvesen.no"){headers["X-Client"]=NVDB_CLIENT;headers.Accept="application/vnd.vegvesen.nvdb-v4+json"}
+    try{const r=await jfetch(p.fn(reqUrl),{signal:ctl.signal,headers});
+      if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();hostPref[host]=p.id;return j}
     catch(e){last=e}finally{clearTimeout(tm)}
   }
   throw last||new Error("Ukjent feil");
@@ -511,7 +537,13 @@ const POL_MIRROR="https://raw.githubusercontent.com/ilievskism/veikontroll-live/
 const normD=s=>String(s||"").toLowerCase().replace(/politidistrikt/g,"").replace(/[\s\-]/g,"");
 function inDistrict(t){if(!S.district)return true;if(t.districtId!=null)return +t.districtId===S.district;
   const d=DISTRICTS.find(x=>x[0]===S.district);return d?normD(t.district)===normD(d[1]):true}
-let polMode=null; // "direct" eller "mirror"
+let polMode=null; // "worker", "direct" eller "mirror"
+async function polWorker(){
+  const w=getWorkerUrl();if(!w||NATIVE||!store.get("proxy",true))throw new Error("Ingen proxy");
+  const u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn"+(S.district?"&DistrictIds="+S.district:"");
+  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
+  try{const r=await fetch(w+"/proxy?url="+encodeURIComponent(u),{signal:ctl.signal,headers:{Accept:"application/json"}});if(!r.ok)throw new Error("HTTP "+r.status);
+    const j=await r.json();return{list:j.messageThreads||[],when:Date.now()}}finally{clearTimeout(tm)}}
 async function polDirect(){
   let u=POL_API+"/messagethreads?Take=150&Skip=0&TimeSpanType=LastDay&SortByEnum=LastMessageOn"+(S.district?"&DistrictIds="+S.district:"")+"&_t="+Date.now();
   const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),9000);
@@ -522,13 +554,16 @@ async function polMirror(){
   const j=await r.json();return{list:(j.messageThreads||[]).filter(inDistrict),when:new Date(j.updated).getTime()}}
 async function loadPol(){
   setStatus("pol","load","Politi");
-  const order=polMode==="mirror"?[polMirror,polDirect]:[polDirect,polMirror];
+  const hasW=!!(getWorkerUrl()&&!NATIVE&&store.get("proxy",true));
+  const fns=hasW?{worker:polWorker,direct:polDirect,mirror:polMirror}:{direct:polDirect,mirror:polMirror};
+  const keys=Object.keys(fns);
+  if(polMode&&fns[polMode]){keys.splice(keys.indexOf(polMode),1);keys.unshift(polMode)}
   let res=null,err=null;
-  for(const fn of order){try{res=await fn();polMode=fn===polMirror?"mirror":"direct";break}catch(e){err=e}}
+  for(const k of keys){try{res=await fns[k]();polMode=k;break}catch(e){err=e}}
   if(!res){setStatus("pol","err","Politi");$("polList").innerHTML=`<div class="card err">Kunne ikke hente Politiloggen (${esc(err&&err.message)}). Prøver igjen om ett minutt.</div>`;return}
   S.pol=res.list.slice().sort((a,b)=>new Date(b.lastMessageOn)-new Date(a.lastMessageOn));
   setStatus("pol","ok","Politi",res.when);
-  $("polTime").textContent=(polMode==="mirror"?"Hentet ":"Oppdatert ")+clock(res.when)+(polMode==="mirror"?" (oppdateres ca. hvert 5. min)":"");
+  $("polTime").textContent=(polMode==="mirror"?"Hentet ":"Oppdatert ")+clock(res.when)+(polMode==="mirror"?" (oppdateres ca. hvert 5. min)":polMode==="worker"?" (via egen proxy)":"");
   renderPol();geocodePol()}
 function polFiltered(){return S.pol.filter(t=>S.polCat==="Alle"?true:S.polCat==="Kontroller"?isCtrl(t):t.category===S.polCat)}
 function polCard(t){
@@ -743,12 +778,29 @@ function renderAll(){renderPol();renderVei();renderKtrl();if(tab==="kamera")rend
 
 /* ---------- innstillinger ---------- */
 $("sFollow").checked=S.follow;$("sPlanned").checked=S.planned;$("sCamMap").checked=S.camMap;$("sProxy").checked=store.get("proxy",true);
+$("sProxyUrl").value=store.get("proxyUrl",DEFAULT_PROXY_URL);
 $("openSet").onclick=()=>$("setModal").classList.add("show");
 $("setClose").onclick=()=>$("setModal").classList.remove("show");
 $("sFollow").onchange=e=>{S.follow=e.target.checked;store.set("follow",S.follow);if(S.follow)startGps(false)};
 $("sPlanned").onchange=e=>{S.planned=e.target.checked;store.set("planned",S.planned);renderVei()};
 $("sCamMap").onchange=e=>{S.camMap=e.target.checked;store.set("cammap",S.camMap);drawCamMap()};
-$("sProxy").onchange=e=>store.set("proxy",e.target.checked);
+$("sProxy").onchange=e=>{store.set("proxy",e.target.checked);for(const k in hostPref)delete hostPref[k];polMode=null};
+$("sProxyUrl").onchange=e=>{
+  const raw=e.target.value.trim(),norm=window.NvdbLimit?NvdbLimit.normalizeProxyUrl(raw):"";
+  if(raw&&!norm){$("sProxyStatus").textContent="Ugyldig adresse. Må starte med https://";return}
+  e.target.value=norm;store.set("proxyUrl",norm);for(const k in hostPref)delete hostPref[k];polMode=null;
+  $("sProxyStatus").textContent=norm?"Lagret. Brukes foran åpne proxyer.":"Fjernet. Bruker direkte oppslag og standard reserver."};
+$("sProxyTest").onclick=async()=>{
+  const raw=$("sProxyUrl").value.trim(),norm=window.NvdbLimit?NvdbLimit.normalizeProxyUrl(raw):"";
+  if(!norm){$("sProxyStatus").textContent="Skriv inn en gyldig https://-adresse først.";return}
+  $("sProxyStatus").textContent="Tester forbindelse …";
+  try{const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),7000);
+    const r=await fetch(norm+"/health",{signal:ctl.signal});clearTimeout(tm);
+    if(!r.ok)throw new Error("HTTP "+r.status);const j=await r.json();
+    if(!j||!j.ok)throw new Error("Uventet svar");
+    store.set("proxyUrl",norm);$("sProxyUrl").value=norm;for(const k in hostPref)delete hostPref[k];polMode=null;
+    $("sProxyStatus").textContent="OK – proxy klar ("+((j.hosts&&j.hosts.length)||0)+" godkjente kilder)."}
+  catch(e){$("sProxyStatus").textContent="Proxy svarte ikke: "+(e&&e.message||"ukjent feil")}};
 for(const m of document.querySelectorAll(".modal"))m.addEventListener("click",e=>{if(e.target===m){if(m.id==="camModal")return closeCam();m.classList.remove("show");$("cross").classList.remove("show")}});
 
 /* ---------- oppdateringssløyfe ---------- */
@@ -813,13 +865,18 @@ function driveGps(p){
   if(!over&&D.overWarned&&now-D.overWarned>20000)D.overWarned=0;
   fetchLimit(pos);driveRender()}
 async function fetchLimit(pos){
-  const now=Date.now();if(now-D.limitT<12000)return;if(D.limitAt&&dist(D.limitAt[0],D.limitAt[1],pos[0],pos[1])<0.12)return;
+  const now=Date.now();if(now-D.limitT<8000)return;if(D.limitAt&&dist(D.limitAt[0],D.limitAt[1],pos[0],pos[1])<0.08)return;
   D.limitT=now;
-  const q=`[out:json][timeout:8];way(around:25,${pos[0]},${pos[1]})[highway][maxspeed];out tags;`;
-  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),9000);
-    const r=await jfetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{signal:ctl.signal});const j=await r.json();
-    const w=(j.elements||[]).map(e=>parseInt(e.tags&&e.tags.maxspeed,10)).filter(n=>n>0);
-    D.limitAt=pos;D.limit=w.length?w[0]:null;const el=$("dLimit");el.hidden=!D.limit;el.textContent=D.limit||""}catch(e){}}
+  try{const res=await NvdbLimit.resolveSpeedLimit(pos[0],pos[1],{
+      fetchImpl:jfetch,
+      proxyUrl:!NATIVE&&store.get("proxy",true)?getWorkerUrl():"",
+      clientName:NVDB_CLIENT,
+      fallbackOverpass:true});
+    D.limitAt=pos;D.limit=res&&res.limit?res.limit:null;D.limitSource=res&&res.source||"";
+    const el=$("dLimit");el.hidden=!D.limit;el.textContent=D.limit||"";
+    if(D.limit){const src=D.limitSource==="nvdb-105"?"NVDB":"Overpass";
+      el.title="Fartsgrense "+D.limit+" km/t"+(res.roadShort?" · "+res.roadShort:"")+" ("+src+")";
+      el.setAttribute("aria-label","Fartsgrense "+D.limit+" kilometer i timen")}}catch(e){}}
 function driveRender(){
   const H=hazards(),ahead=H.filter(h=>h.ahead&&h.d<=10);
   /* varsler */
