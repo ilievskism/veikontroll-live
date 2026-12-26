@@ -1,0 +1,9 @@
+name = "veikontroll-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# Ikke legg inn account_id, API-nøkler eller andre hemmeligheter her.
+# Sett CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID som miljøvariabler eller GitHub Secrets ved utlasting.
+[vars]
+ALLOWED_ORIGINS = "https://ilievskism.github.io,capacitor://localhost"
+NVDB_CLIENT = "veikontroll-live"
