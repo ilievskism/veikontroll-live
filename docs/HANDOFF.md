@@ -13,8 +13,8 @@ Vegvesen trafikk og Politiets egne kanaler, og den skal være lovlig, trygg og g
 | Hva | Hvor |
 |---|---|
 | Nettappen (live) | https://ilievskism.github.io/veikontroll-live/ |
-| Kode | `index.html`: hele appen i én fil (HTML, CSS, JS), ca. 1 100 linjer |
-| Kartmotor | MapLibre GL 4.7.1, lagt inn lokalt i `lib/` |
+| Kode | `index.html`: hele appen i én fil (HTML, CSS, JS). Kartoppsett ligger i `lib/kart.js` til Fase 1 deler fila |
+| Kartmotor | MapLibre GL 4.7.1, lagt inn lokalt i `lib/`. Vektorkart via OpenFreeMap, Norgeskart i `maps/norway.pmtiles` |
 | Live video | hls.js i `lib/`. iPhone spiller HLS uten hls.js |
 | Speiling av Politiloggen | `.github/workflows/politi.yml` henter data hvert 5. minutt og legger den på branchen `data` (`politi.json`) |
 | iPhone-app | `native/`: Capacitor 8-skall som åpner nettappen (`server.url`) |
@@ -23,7 +23,7 @@ Vegvesen trafikk og Politiets egne kanaler, og den skal være lovlig, trygg og g
 
 ### Funksjoner som er ferdige
 - **Faner:** Kart, Politi, Vei, Kamera, Kontroll. Regionvalg, radius, «Min posisjon».
-- **Kart:** 2D/3D (terreng fra Mapterhorn), kart fra Kartverket (mørkt, lyst, farger) med OSM som reserve, og egen lagvelger.
+- **Kart:** 2D/3D (terreng fra Mapterhorn), mørkt vektorkart, PMTiles for Norge uten nett, Kartverket (mørkt, lyst, farger) og OSM som reserve, og egen lagvelger.
 - **Lag:**
   - Politi (Politiloggen)
   - Trafikkmeldinger (DATEX)
